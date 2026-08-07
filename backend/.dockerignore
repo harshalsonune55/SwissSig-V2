@@ -1,0 +1,12 @@
+# Never let real credentials into an image layer.
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+.git/
+.gitignore
+test/
+*.log
+.DS_Store

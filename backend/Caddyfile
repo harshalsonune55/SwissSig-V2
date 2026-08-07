@@ -1,0 +1,25 @@
+# Caddy obtains and renews the Let's Encrypt certificate automatically. The only
+# requirement is that {$API_DOMAIN} already resolves to this server's public IP before the
+# container starts — certificate issuance is what proves you control the name.
+
+{$API_DOMAIN} {
+	encode gzip
+
+	# Requests never reach the API container directly; it is not published to the host.
+	reverse_proxy api:4000
+
+	# The API is consumed by the iOS app, not a browser, so most browser-facing headers are
+	# noise. These two are not: they stop a downgrade to HTTP and content-type sniffing.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	log {
+		output file /data/access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}

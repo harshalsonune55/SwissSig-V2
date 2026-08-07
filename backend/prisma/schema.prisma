@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+  // The build stage has no openssl installed, so Prisma's autodetection guesses
+  // debian-openssl-1.1.x while the runtime image actually needs 3.0.x. Pinning both
+  // targets makes the generated client correct regardless of what detection sees.
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Direction {
+  LIKE
+  DISLIKE
+}
+
+enum AuthProvider {
+  PASSWORD
+  APPLE
+  GOOGLE
+}
+
+model User {
+  id       String  @id @default(uuid())
+  email    String  @unique
+  /// Null for accounts created through Apple or Google, which have no password of ours.
+  passwordHash String?
+  displayName  String?
+  avatarUrl    String?
+  /// True when the identity provider vouched for the address. Password signups stay
+  /// false until email verification ships.
+  emailVerified Boolean @default(false)
+
+  createdAt     DateTime       @default(now())
+  identities    AuthIdentity[]
+  savedArticles SavedArticle[]
+  comments      Comment[]
+}
+
+/// One row per way a user can sign in. Modelled separately from User so the same person
+/// can add Apple or Google to an existing password account — and so a provider's opaque
+/// subject identifier, not the email, is what actually identifies them. Apple in
+/// particular lets users hide their real address and can change what it reports.
+model AuthIdentity {
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  provider AuthProvider
+  /// The `sub` claim from the provider's identity token. Stable for the life of the account.
+  providerUserId String
+  createdAt      DateTime @default(now())
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
+/// A reader's comment on a story or a clip.
+///
+/// Keyed by `externalId` — the same hashed-URL identity SavedArticle uses — rather than by
+/// a foreign key to an articles table, because SwissSig does not store articles as
+/// entities: they live in the publishers' feeds and are only ever snapshotted when someone
+/// saves one. Video clips share that identity space, so one table serves both surfaces.
+model Comment {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  externalId String
+  body       String
+  createdAt  DateTime @default(now())
+
+  /// Reading a thread is the hot path: newest first for one story.
+  @@index([externalId, createdAt])
+  @@index([userId])
+}
+
+model SavedArticle {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalId      String
+  direction       Direction
+  articleSnapshot Json
+  createdAt       DateTime  @default(now())
+
+  @@unique([userId, externalId, direction])
+  @@index([userId, direction, createdAt])
+}

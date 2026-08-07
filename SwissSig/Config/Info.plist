@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Set per build configuration in the project's build settings, so the app is no
+	     longer pinned to one developer's Wi-Fi address. Both configurations currently point
+	     at the deployed HTTPS host, which any device reaches over Wi-Fi or cellular. -->
+	<!-- The app is dark-only. Declaring it here rather than relying on SwiftUI's
+	     .preferredColorScheme also governs the system launch screen, which is drawn before
+	     any SwiftUI exists — without it the app opened on a white flash before the splash. -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<!-- An empty launch screen: plain system background, which under the dark style above
+	     is black. The animated splash is SwiftUI and takes over the moment it can. -->
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>APIBaseURL</key>
+	<string>$(API_BASE_URL)</string>
+	<!-- Google OAuth client ID from the Google Cloud console. Left empty, the
+	     "Continue with Google" button stays hidden rather than failing when tapped. -->
+	<key>GoogleOAuthClientID</key>
+	<string>$(GOOGLE_OAUTH_CLIENT_ID)</string>
+	<!-- NO while the signing team is a free Personal Team, which Apple does not allow to
+	     request the Sign in with Apple entitlement. Flipping the APPLE_SIGNIN_ENABLED
+	     build setting to YES restores both the entitlement and the button. -->
+	<key>AppleSignInEnabled</key>
+	<string>$(APPLE_SIGNIN_ENABLED)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.swisssig.app.google-oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- Google requires the redirect scheme to be the reversed client ID. -->
+				<string>$(GOOGLE_OAUTH_REVERSED_CLIENT_ID)</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Permits plain HTTP only to local development servers; production traffic
+		     still has to be HTTPS. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SwissSig uses your location once to work out which country you're in, so your feed can mix local headlines in with international news. Your exact position is never stored or shared.</string>
+</dict>
+</plist>

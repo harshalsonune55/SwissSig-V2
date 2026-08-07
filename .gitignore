@@ -1,0 +1,20 @@
+.DS_Store
+**/.DS_Store
+
+# Local secrets and environment overrides
+.env
+**/.env
+!.env.example
+!.env.*.example
+
+# Dependencies and generated output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+*.log
+
+# Xcode user-specific state
+**/xcuserdata/
+*.xcuserstate
+
