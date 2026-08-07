@@ -17,7 +17,10 @@ struct HackathonCardView: View {
     /// roughly half each.
     private let mediaFraction: CGFloat = 0.47
 
-    private var mediaHeight: CGFloat { (cardSize.height * mediaFraction).rounded() }
+    private var isCompact: Bool { cardSize.height < 570 }
+    private var mediaHeight: CGFloat {
+        (cardSize.height * (isCompact ? 0.43 : mediaFraction)).rounded()
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,23 +66,39 @@ struct HackathonCardView: View {
         AsyncImage(url: hackathon.highResThumbnailURL) { phase in
             switch phase {
             case .success(let image):
-                image
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fill)
+                artworkComposition(image)
             case .failure:
-                AsyncImage(url: hackathon.thumbnailURL) { fallback in
-                    fallback
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    artworkFallback
+                AsyncImage(url: hackathon.thumbnailURL) { fallbackPhase in
+                    switch fallbackPhase {
+                    case .success(let fallback): artworkComposition(fallback)
+                    default: artworkFallback
+                    }
                 }
             default:
                 artworkFallback
             }
         }
+    }
+
+    /// Source feeds frequently provide square logos rather than banners. A softly enlarged
+    /// copy fills the wide media area while a fitted copy keeps sponsor marks uncropped.
+    private func artworkComposition(_ image: Image) -> some View {
+        ZStack {
+            image
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fill)
+                .blur(radius: 20)
+                .scaleEffect(1.08)
+                .overlay(.black.opacity(0.34))
+
+            image
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .padding(12)
+        }
+        .clipped()
     }
 
     /// Shown when a listing has no usable artwork at all, so the card still reads as a card
@@ -124,11 +143,11 @@ struct HackathonCardView: View {
     // MARK: - Details
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: isCompact ? 7 : 10) {
             tagRow
 
             Text(hackathon.title)
-                .font(.system(size: 21, weight: .bold))
+                .font(.system(size: isCompact ? 18 : 21, weight: .bold))
                 .foregroundStyle(AppTheme.textPrimary)
                 .lineLimit(3)
                 .minimumScaleFactor(0.8)
@@ -155,13 +174,13 @@ struct HackathonCardView: View {
                 }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: isCompact ? 3 : 8)
 
             detailsButton
         }
         .padding(.horizontal, 18)
-        .padding(.top, 14)
-        .padding(.bottom, 16)
+        .padding(.top, isCompact ? 10 : 14)
+        .padding(.bottom, isCompact ? 10 : 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
@@ -169,7 +188,7 @@ struct HackathonCardView: View {
         HStack(spacing: 7) {
             tag(hackathon.source.uppercased(), tint: hackathon.sourceTint)
             tag(
-                hackathon.isOpen ? "OPEN" : "UPCOMING",
+                hackathon.statusLabel,
                 tint: hackathon.isOpen ? AppTheme.signalGood : AppTheme.signalNeutral
             )
             Spacer(minLength: 0)

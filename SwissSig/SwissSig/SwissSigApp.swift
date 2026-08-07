@@ -1,7 +1,6 @@
 //
 //  SwissSigApp.swift
-//  SwissSig
-//
+//  SwissSigc
 //  Created by Firoz Alam on 25/07/26.
 //
 
@@ -13,7 +12,7 @@ struct SwissSigApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HackProbeView()   // TEMP DIAGNOSTIC
+            AppRootView()
                 .environmentObject(environment.appState)
                 .environmentObject(environment)
                 .environmentObject(environment.savedArticlesCache)

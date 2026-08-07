@@ -81,7 +81,11 @@ struct HackathonDeckView: View {
                     }
                     .onEnded { value in
                         guard !isAnimating else { return }
-                        finish(translation: value.translation.height, velocity: value.predictedEndTranslation.height)
+                        finish(
+                            translation: value.translation.height,
+                            velocity: value.predictedEndTranslation.height,
+                            cardHeight: cardSize.height
+                        )
                     }
             )
             .animation(.interactiveSpring(response: 0.34, dampingFraction: 0.82), value: index)
@@ -120,7 +124,10 @@ struct HackathonDeckView: View {
         // The deepest layer sits `layerPeek * n` below the front card once its scale inset
         // is added back, so that much has to come out of the card's own height.
         let reserved = layerPeek * CGFloat(visibleBehind) * 2 + 8
-        let height = max(300, available.height - reserved)
+        // Never demand more height than the parent can provide. This matters on compact
+        // phones where the tab bar, safe area and accessibility text can leave less than
+        // 300pt for the deck.
+        let height = max(0, available.height - reserved)
         return CGSize(width: width.rounded(), height: height.rounded())
     }
 
@@ -133,7 +140,7 @@ struct HackathonDeckView: View {
         return atEdge ? translation / 4 : translation
     }
 
-    private func finish(translation: CGFloat, velocity: CGFloat) {
+    private func finish(translation: CGFloat, velocity: CGFloat, cardHeight: CGFloat) {
         let goingUp = translation < 0
         let travelled = abs(translation) > commitDistance || abs(velocity) > commitVelocity
 
@@ -144,18 +151,34 @@ struct HackathonDeckView: View {
 
         isAnimating = true
 
+        let exitDistance = max(cardHeight + 80, 700)
+
         withAnimation(.easeOut(duration: 0.18)) {
             // Carries the card off the top before the index changes, so the swap is hidden
             // behind the card's own exit rather than appearing as a jump.
-            dragOffset = goingUp ? -700 : 700
+            dragOffset = goingUp ? -exitDistance : exitDistance
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             index += goingUp ? 1 : -1
-            dragOffset = 0
             onReachIndex(index)
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-            isAnimating = false
+
+            if goingUp {
+                // The next card was already visible under the departing card.
+                dragOffset = 0
+                isAnimating = false
+            } else {
+                // A previous card returns from above, rather than replacing the current
+                // card in-place after it leaves through the bottom.
+                dragOffset = -exitDistance
+                withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.84)) {
+                    dragOffset = 0
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+                    isAnimating = false
+                }
+            }
         }
     }
 

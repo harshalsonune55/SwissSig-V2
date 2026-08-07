@@ -23,6 +23,14 @@ struct Hackathon: Codable, Identifiable, Hashable {
 
     var isOpen: Bool { state == "open" }
 
+    var statusLabel: String {
+        switch state.lowercased() {
+        case "open": return "OPEN"
+        case "closed", "ended": return "CLOSED"
+        default: return "UPCOMING"
+        }
+    }
+
     /// Each index gets its own tint so a mixed deck reads as several catalogues rather
     /// than one. Taken from each site's own brand colour.
     var sourceTint: Color {

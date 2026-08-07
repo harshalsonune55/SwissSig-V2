@@ -12,9 +12,10 @@ node_modules/
 **/node_modules/
 dist/
 **/dist/
+.build/
+**/.build/
 *.log
 
 # Xcode user-specific state
 **/xcuserdata/
 *.xcuserstate
-
