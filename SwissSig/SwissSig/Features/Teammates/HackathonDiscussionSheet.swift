@@ -9,11 +9,28 @@ struct HackathonDiscussionSheet: View {
     let hackathon: Hackathon
 
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var appState: AppState
     @StateObject private var viewModel = DiscussionViewModel()
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isComposerFocused: Bool
 
     private var room: String { TerminalStyle.handle(for: hackathon.title) }
+
+    /// The reader's own handle, for the empty room's prompt.
+    ///
+    /// Prefers the name they set on their profile and falls back to the account address's
+    /// local part — the same order `authorNameFor` uses on the server, so the prompt they
+    /// see before posting matches the one their first message will carry. It previously
+    /// said "guest", which is nobody.
+    private var myHandle: String {
+        let name = environment.userDefaultsStore.displayName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let name, !name.isEmpty { return TerminalStyle.handle(for: name) }
+        if let preferred = appState.currentUser?.preferredName, !preferred.isEmpty {
+            return TerminalStyle.handle(for: preferred)
+        }
+        return "you"
+    }
 
     var body: some View {
         NavigationStack {
@@ -164,7 +181,7 @@ struct HackathonDiscussionSheet: View {
             Text("no messages yet.")
                 .foregroundStyle(TerminalStyle.dim)
             HStack(spacing: 0) {
-                Text("guest@\(room):~$ ")
+                Text("\(myHandle)@\(room):~$ ")
                     .foregroundStyle(TerminalStyle.prompt)
                 TerminalCursor()
             }
@@ -195,7 +212,11 @@ struct HackathonDiscussionSheet: View {
                         .padding(.bottom, 1)
                         .accessibilityHidden(true)
 
-                    TextField("", text: $viewModel.draft, axis: .vertical)
+                    // A real placeholder rather than an empty one with a decorative cursor
+                    // beside it. The cursor used to live here, at the trailing edge of the
+                    // row, where it both looked detached from the prompt and swallowed taps
+                    // meant for the field.
+                    TextField("message", text: $viewModel.draft, axis: .vertical)
                         .textFieldStyle(.plain)
                         .font(TerminalStyle.input)
                         .foregroundStyle(AppTheme.textPrimary)
@@ -203,15 +224,14 @@ struct HackathonDiscussionSheet: View {
                         .lineLimit(1...5)
                         .focused($isComposerFocused)
                         .accessibilityLabel("Message")
-
-                    if viewModel.draft.isEmpty && !isComposerFocused {
-                        TerminalCursor()
-                            .padding(.bottom, 1)
-                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: 10))
+                // The whole field, including its padding, focuses the input. Without this
+                // only the glyphs themselves are a target.
+                .contentShape(RoundedRectangle(cornerRadius: 10))
+                .onTapGesture { isComposerFocused = true }
 
                 Button {
                     Task {

@@ -14,6 +14,8 @@ struct Comment: Codable, Identifiable, Hashable {
     let isMine: Bool
 
     var postedAt: Date? {
-        ISO8601DateFormatter().date(from: createdAt)
+        // Was a bare ISO8601DateFormatter, which cannot parse the fractional seconds the
+        // backend sends — so every comment's relative time silently rendered as empty.
+        WireDate.parse(createdAt)
     }
 }

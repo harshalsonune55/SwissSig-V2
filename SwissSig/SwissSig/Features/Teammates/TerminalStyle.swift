@@ -42,6 +42,11 @@ struct TerminalCursor: View {
             .opacity(on ? 1 : 0)
             .animation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true), value: on)
             .onAppear { on = false }
+            // Load-bearing. A bare Rectangle takes touches, and this once sat inside the
+            // composer's HStack where it rendered at the far right of the field — so
+            // tapping the obvious empty area of the composer hit the cursor instead of the
+            // text field, the field never focused, and no second message could be typed.
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }

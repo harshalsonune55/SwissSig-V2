@@ -13,7 +13,7 @@ struct HackathonPost: Codable, Identifiable, Hashable {
     let authorName: String
     let isMine: Bool
 
-    var postedAt: Date? { ISO8601DateFormatter.shared.date(from: createdAt) }
+    var postedAt: Date? { WireDate.parse(createdAt) }
 
     /// The prompt handle, e.g. "ada" in `ada@hack:~$`.
     var handle: String { TerminalStyle.handle(for: authorName) }
