@@ -56,8 +56,12 @@ rsync -az --delete \
 # now. A leftover .git is a loaded gun — `git pull` would revert this deploy.
 "${SSH[@]}" "sudo rm -rf ${REMOTE_DIR}/.git && echo '    server is not a git checkout'"
 
+# Piped rather than interpolated into the remote command: a commit subject
+# containing an apostrophe ("server's") broke the remote shell's quoting and
+# aborted a deploy midway.
 echo "==> recording deployed commit"
-"${SSH[@]}" "printf '%s\n' '$SHA' '$SUBJECT' '$(date -u +%Y-%m-%dT%H:%M:%SZ)' | sudo tee ${REMOTE_DIR}/DEPLOYED_COMMIT >/dev/null"
+printf '%s\n%s\n%s\n' "$SHA" "$SUBJECT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  | "${SSH[@]}" "sudo tee ${REMOTE_DIR}/DEPLOYED_COMMIT >/dev/null"
 
 echo "==> verifying .env survived"
 "${SSH[@]}" "sudo test -s ${REMOTE_DIR}/.env && echo '    .env present' || { echo '    ABORT: .env missing'; exit 1; }"
