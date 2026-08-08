@@ -57,7 +57,7 @@ struct MainTabView: View {
         GlassEffectContainer(spacing: 18) {
             HStack(spacing: 0) {
                 navButton(icon: "trophy.fill", label: "Hackathons", tab: .hackathons)
-                navButton(icon: "house.fill", label: "News", tab: .feed)
+                navButton(icon: "newspaper.fill", label: "News", tab: .feed)
                 navButton(icon: "heart.fill", label: "Liked", tab: .liked)
                 navButton(icon: "hand.thumbsdown.fill", label: "Passed", tab: .disliked)
                 navButton(icon: "person.fill", label: "Profile", tab: .profile)

@@ -39,6 +39,23 @@ struct HackathonsView: View {
     @State private var autoAdvancedTo: String?
     /// When cycling may resume after the reader took over.
     @State private var pausedUntil: Date?
+    /// The carousel's own width, measured rather than inferred.
+    @State private var carouselWidth: CGFloat = 0
+
+    /// Inset either side of a feature card, and the gap between two of them.
+    private let cardInset: CGFloat = 20
+    private let cardGap: CGFloat = 12
+
+    /// Explicit, from a measured container.
+    ///
+    /// `containerRelativeFrame` was doing this before, and what "the container" meant to it
+    /// alongside `contentMargins` was ambiguous enough that cards kept settling off-centre.
+    /// Measuring the scroll view and stating the width outright removes the guesswork.
+    private var cardWidth: CGFloat {
+        // A sane first frame before the measurement lands, rather than zero-width cards.
+        guard carouselWidth > 0 else { return 320 }
+        return max(carouselWidth - cardInset * 2, 0)
+    }
 
     /// Long enough to read a card, short enough that the carousel is visibly alive.
     private let cycleInterval: UInt64 = 4
@@ -74,9 +91,9 @@ struct HackathonsView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Room lighting drawn from the feature card on screen, so the space around the
-            // page and the glass over it take on the event's own colour.
-            .background(AmbientBackdrop(palette: palette))
+            // Room lighting drawn from the feature card on screen, pooled around the
+            // carousel and falling away to black over the list below it.
+            .background(AmbientBackdrop(palette: palette, spread: .aroundTop))
             .navigationTitle("Hackathons")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { likedButton }
@@ -207,7 +224,7 @@ struct HackathonsView: View {
     /// the next card peek in from the edge instead of being clipped away.
     private var featuredCarousel: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 12) {
+            LazyHStack(alignment: .top, spacing: cardGap) {
                 ForEach(viewModel.featured) { hackathon in
                     HackathonFeatureCardView(
                         hackathon: hackathon,
@@ -218,15 +235,14 @@ struct HackathonsView: View {
                         onFindTeammates: { findingTeammatesFor = hackathon },
                         onOpenDiscussion: { discussingHackathon = hackathon }
                     )
-                    .containerRelativeFrame(.horizontal, alignment: .center) { width, _ in
-                        width - 40
-                    }
+                    .frame(width: cardWidth)
                     .id(hackathon.id)
                 }
             }
             .scrollTargetLayout()
         }
-        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .contentMargins(.horizontal, cardInset, for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { carouselWidth = $0 }
         // `alwaysByOne` rather than plain `viewAligned`: without it a firm swipe carries
         // past several cards and settles wherever the deceleration happens to end, which is
         // what left a card sitting off-centre with its title pushed to one side. One card
@@ -246,7 +262,7 @@ struct HackathonsView: View {
             sectionHeader(section)
 
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 12) {
+                LazyHStack(spacing: cardGap) {
                     ForEach(Array(columns(of: section).enumerated()), id: \.offset) { _, column in
                         VStack(spacing: 0) {
                             ForEach(Array(column.enumerated()), id: \.element.id) { position, hackathon in
@@ -269,15 +285,15 @@ struct HackathonsView: View {
                                 Spacer(minLength: 0)
                             }
                         }
-                        .containerRelativeFrame(.horizontal, alignment: .top) { width, _ in
-                            width - 40
-                        }
+                        // The same measured width as a feature card, so the two rows line up
+                        // down the page instead of each guessing separately.
+                        .frame(width: cardWidth, alignment: .top)
                     }
                 }
                 .scrollTargetLayout()
             }
-            .contentMargins(.horizontal, 20, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
+            .contentMargins(.horizontal, cardInset, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
             .scrollIndicators(.hidden)
         }
     }

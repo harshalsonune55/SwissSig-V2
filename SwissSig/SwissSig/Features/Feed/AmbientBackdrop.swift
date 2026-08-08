@@ -30,6 +30,20 @@ final class AmbientController: ObservableObject {
 /// as one continuous shift of light rather than a visible repaint.
 struct AmbientBackdrop: View {
     let palette: AmbientPalette
+    /// Where the light is allowed to fall.
+    var spread: Spread = .full
+
+    enum Spread {
+        /// Lights the whole screen. What the feed wants, where one card fills the view.
+        case full
+        /// Pools the light around the upper third and lets it fall away to black below.
+        ///
+        /// The hackathons page has a bright feature carousel at the top over a long list of
+        /// small rows. Washing the whole page tints those rows and flattens the separation
+        /// between the two; concentrating the glow where the artwork actually is keeps the
+        /// list reading as a list.
+        case aroundTop
+    }
 
     var body: some View {
         ZStack {
@@ -39,40 +53,74 @@ struct AmbientBackdrop: View {
             // card's colour instead of only the corners glowing.
             LinearGradient(
                 colors: [
-                    palette.primary.opacity(0.30),
-                    palette.secondary.opacity(0.20),
+                    palette.primary.opacity(spread == .full ? 0.30 : 0.34),
+                    palette.secondary.opacity(spread == .full ? 0.20 : 0.16),
                     AppTheme.background,
                 ],
                 startPoint: .top,
-                endPoint: .bottom
+                endPoint: spread == .full ? .bottom : .center
             )
 
             GeometryReader { proxy in
                 let span = max(proxy.size.width, proxy.size.height)
 
-                // Two offset pools of light, top-leading and bottom-trailing, so the
-                // wash has direction and depth.
-                RadialGradient(
-                    colors: [palette.primary.opacity(0.55), .clear],
-                    center: UnitPoint(x: 0.1, y: 0.08),
-                    startRadius: 0,
-                    endRadius: span * 0.85
-                )
+                switch spread {
+                case .full:
+                    // Two offset pools of light, top-leading and bottom-trailing, so the
+                    // wash has direction and depth.
+                    RadialGradient(
+                        colors: [palette.primary.opacity(0.55), .clear],
+                        center: UnitPoint(x: 0.1, y: 0.08),
+                        startRadius: 0,
+                        endRadius: span * 0.85
+                    )
 
-                RadialGradient(
-                    colors: [palette.secondary.opacity(0.45), .clear],
-                    center: UnitPoint(x: 0.95, y: 0.85),
-                    startRadius: 0,
-                    endRadius: span * 0.8
-                )
+                    RadialGradient(
+                        colors: [palette.secondary.opacity(0.45), .clear],
+                        center: UnitPoint(x: 0.95, y: 0.85),
+                        startRadius: 0,
+                        endRadius: span * 0.8
+                    )
 
-                // A tighter, brighter core behind the card itself.
-                RadialGradient(
-                    colors: [palette.primary.opacity(0.28), .clear],
-                    center: UnitPoint(x: 0.5, y: 0.45),
-                    startRadius: 0,
-                    endRadius: span * 0.55
-                )
+                    // A tighter, brighter core behind the card itself.
+                    RadialGradient(
+                        colors: [palette.primary.opacity(0.28), .clear],
+                        center: UnitPoint(x: 0.5, y: 0.45),
+                        startRadius: 0,
+                        endRadius: span * 0.55
+                    )
+
+                case .aroundTop:
+                    // One pool centred on the carousel, and a cooler one off its shoulder
+                    // so the glow has a direction rather than reading as a spotlight.
+                    RadialGradient(
+                        colors: [palette.primary.opacity(0.62), .clear],
+                        center: UnitPoint(x: 0.5, y: 0.26),
+                        startRadius: 0,
+                        endRadius: span * 0.62
+                    )
+
+                    RadialGradient(
+                        colors: [palette.secondary.opacity(0.40), .clear],
+                        center: UnitPoint(x: 0.08, y: 0.05),
+                        startRadius: 0,
+                        endRadius: span * 0.5
+                    )
+
+                    // Draws the light down into black rather than letting it stop. Without
+                    // this the pools simply end, and the seam between lit and unlit is
+                    // visible as a band across the page.
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: AppTheme.background.opacity(0.55), location: 0.42),
+                            .init(color: AppTheme.background, location: 0.66),
+                            .init(color: AppTheme.background, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             }
         }
         .animation(.easeInOut(duration: 0.85), value: palette)
