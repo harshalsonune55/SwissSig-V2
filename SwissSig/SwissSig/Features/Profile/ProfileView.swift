@@ -28,6 +28,7 @@ struct ProfileView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     header
+                    teammateProfileLink
                     rankCard
                     activityCard
                     statsCard
@@ -90,6 +91,42 @@ struct ProfileView: View {
             }
         }
         .padding(.top, 12)
+    }
+
+    /// The way into the teammate profile. Separate from the account identity above it,
+    /// because this is the part other people see.
+    private var teammateProfileLink: some View {
+        NavigationLink {
+            ProfileEditView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.text.rectangle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(AppTheme.signalLive)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Teammate profile")
+                        .font(.system(size: 15))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Text("College, specialities and how people reach you")
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppTheme.textTertiary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
     }
 
     private var rankCard: some View {

@@ -37,6 +37,46 @@ model User {
   identities    AuthIdentity[]
   savedArticles SavedArticle[]
   comments      Comment[]
+  profile       UserProfile?
+}
+
+/// The teammate-facing side of an account.
+///
+/// Separate from `User` rather than columns on it, for one reason that matters: `userSelect`
+/// in auth.service is read on every request carrying a token, and contact details must never
+/// ride along with an ordinary session lookup. Keeping them in their own table means a query
+/// has to ask for them on purpose.
+///
+/// A missing row is also the cleanest way to answer "has this person set themselves up as
+/// findable yet?" — which is what gates marking yourself ready for a hackathon.
+model UserProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// "3rd year CS · backend, a bit of ML" — one line under the name.
+  headline     String?
+  college      String?
+  bio          String?
+  achievements String[]
+  specialities String[]
+
+  /// Never selected on a read unless a Connection for the pair was established first. See
+  /// `publicProfileSelect` / `contactProfileSelect` in profiles.service.ts: the separation
+  /// is enforced by not fetching these columns, not by remembering to strip them.
+  contactEmail String?
+  whatsapp     String?
+  instagram    String?
+
+  /// Index into the app's generated avatar set. Null means "derive one from the user id",
+  /// which is what the client's `Avatar.forKey` already does.
+  avatarIndex Int?
+
+  createdAt DateTime @default(now())
+  /// The only `updatedAt` in this schema, and deliberately so. Every other model is
+  /// append-only-then-deleted, so there is nothing to timestamp; this is the first row that
+  /// is edited in place, and a moderation review needs to know when a bio last changed.
+  updatedAt DateTime @updatedAt
 }
 
 /// One row per way a user can sign in. Modelled separately from User so the same person

@@ -25,6 +25,9 @@ enum APIEndpoint {
     case deleteComment(commentId: String)
     case commentCounts
     case hackathons(page: Int, pageSize: Int)
+    case myProfile
+    case saveProfile
+    case profile(userId: String)
 
     var path: String {
         switch self {
@@ -50,15 +53,20 @@ enum APIEndpoint {
             return "/api/comments/counts"
         case .hackathons:
             return "/api/hackathons"
+        case .myProfile, .saveProfile:
+            return "/api/profiles/me"
+        case .profile(let userId):
+            return "/api/profiles/\(userId)"
         }
     }
 
     var method: HTTPMethod {
         switch self {
         case .signup, .login, .appleSignIn, .googleSignIn, .likeArticle, .dislikeArticle,
-             .addComment, .commentCounts:
+             .addComment, .commentCounts, .saveProfile:
             return .post
-        case .newsFeed, .videoFeed, .likedList, .dislikedList, .currentUser, .comments, .hackathons:
+        case .newsFeed, .videoFeed, .likedList, .dislikedList, .currentUser, .comments, .hackathons,
+             .myProfile, .profile:
             return .get
         case .deleteSaved, .deleteAccount, .deleteComment:
             return .delete

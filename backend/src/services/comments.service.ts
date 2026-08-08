@@ -1,5 +1,6 @@
 import { prisma } from "../db/prisma";
 import { ApiError } from "../types";
+import { authorNameFor } from "../utils/displayName";
 
 /** Long enough for a real opinion, short enough that the sheet stays a comment thread. */
 export const MAX_COMMENT_LENGTH = 800;
@@ -12,20 +13,6 @@ export interface CommentDTO {
   authorName: string;
   /// Lets the client offer "delete" on the reader's own comments without leaking user ids.
   isMine: boolean;
-}
-
-/**
- * A display name that is safe to show to other readers.
- *
- * Falls back to the local part of the address rather than the address itself: someone who
- * never set a name should not have their email published to everyone reading the thread.
- */
-function authorNameFor(user: { displayName: string | null; email: string }): string {
-  const name = user.displayName?.trim();
-  if (name) return name;
-
-  const localPart = user.email.split("@")[0] ?? "Reader";
-  return localPart.length > 0 ? localPart : "Reader";
 }
 
 export async function listComments(
