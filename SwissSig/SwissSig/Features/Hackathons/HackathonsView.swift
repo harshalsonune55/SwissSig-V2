@@ -41,7 +41,7 @@ struct HackathonsView: View {
     @State private var pausedUntil: Date?
 
     /// Long enough to read a card, short enough that the carousel is visibly alive.
-    private let cycleInterval: UInt64 = 6
+    private let cycleInterval: UInt64 = 10
     /// How long a deliberate swipe holds the timer off.
     private let cyclePauseAfterTouch: TimeInterval = 25
 

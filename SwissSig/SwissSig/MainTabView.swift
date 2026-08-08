@@ -2,20 +2,21 @@ import SwiftUI
 
 struct MainTabView: View {
     private enum Tab {
-        case feed, hackathons, liked, disliked, profile
+        case hackathons, feed, liked, disliked, profile
     }
 
     @StateObject private var ambient = AmbientController()
-    @State private var selectedTab: Tab = .feed
+    /// Hackathons is what the app is for; the news feed is the companion to it.
+    @State private var selectedTab: Tab = .hackathons
     @Namespace private var navNamespace
 
     var body: some View {
         Group {
             switch selectedTab {
-            case .feed:
-                FeedView(onMenuTapped: { select(.profile) })
             case .hackathons:
                 HackathonsView()
+            case .feed:
+                FeedView(onMenuTapped: { select(.profile) })
             case .liked:
                 LikedView()
             case .disliked:
@@ -55,8 +56,8 @@ struct MainTabView: View {
     private var floatingNav: some View {
         GlassEffectContainer(spacing: 18) {
             HStack(spacing: 0) {
-                navButton(icon: "house.fill", label: "Home", tab: .feed)
                 navButton(icon: "trophy.fill", label: "Hackathons", tab: .hackathons)
+                navButton(icon: "house.fill", label: "News", tab: .feed)
                 navButton(icon: "heart.fill", label: "Liked", tab: .liked)
                 navButton(icon: "hand.thumbsdown.fill", label: "Passed", tab: .disliked)
                 navButton(icon: "person.fill", label: "Profile", tab: .profile)
