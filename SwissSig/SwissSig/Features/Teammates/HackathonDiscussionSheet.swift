@@ -115,20 +115,43 @@ struct HackathonDiscussionSheet: View {
                 // scrolling to the bottom then would throw the reader out of the history
                 // they just asked for. The last id only changes when something arrives at
                 // the end.
-                .onChange(of: viewModel.posts.last?.id) { _, newest in
-                    guard let newest else { return }
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        proxy.scrollTo(newest, anchor: .bottom)
-                    }
+                .onChange(of: viewModel.posts.last?.id) { _, _ in
+                    follow(proxy)
                 }
-                // The keyboard appearing shrinks the viewport; without this the newest line
-                // ends up behind it.
                 .onChange(of: isComposerFocused) { _, focused in
-                    guard focused, let newest = viewModel.posts.last?.id else { return }
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        proxy.scrollTo(newest, anchor: .bottom)
-                    }
+                    guard focused else { return }
+                    follow(proxy)
                 }
+                // The rows are laid out lazily, so on first open the last id often exists
+                // before the view that carries it does and `scrollTo` has nothing to find.
+                .onAppear { follow(proxy) }
+            }
+        }
+    }
+
+    /// Puts the newest line back in view, twice.
+    ///
+    /// Once immediately, so sending feels instant, and once after the keyboard has finished
+    /// animating. The second pass is the one that actually matters on focus: `@FocusState`
+    /// flips the moment the field is tapped, but the viewport does not shrink until the
+    /// keyboard has finished moving — so a single scroll lands correctly and is then pushed
+    /// straight back out of view by the resize.
+    ///
+    /// It also covers first open, where the lazy rows may not exist yet when the id arrives
+    /// and `scrollTo` has nothing to find.
+    private func follow(_ proxy: ScrollViewProxy) {
+        guard let newest = viewModel.posts.last?.id else { return }
+
+        withAnimation(.easeOut(duration: 0.2)) {
+            proxy.scrollTo(newest, anchor: .bottom)
+        }
+
+        Task {
+            // Comfortably past the system keyboard animation, which runs about 250ms.
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let settled = viewModel.posts.last?.id else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                proxy.scrollTo(settled, anchor: .bottom)
             }
         }
     }
