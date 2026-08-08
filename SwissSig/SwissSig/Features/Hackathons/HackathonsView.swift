@@ -234,8 +234,11 @@ struct HackathonsView: View {
                                 HackathonCompactRowView(
                                     hackathon: hackathon,
                                     isLiked: viewModel.isLiked(hackathon),
+                                    readyCount: viewModel.readyCount(for: hackathon),
                                     onToggleLike: { viewModel.toggleLike(hackathon) },
-                                    onOpenDetails: { openDetails(hackathon) }
+                                    onOpenDetails: { openDetails(hackathon) },
+                                    onFindTeammates: { findingTeammatesFor = hackathon },
+                                    onOpenDiscussion: { discussingHackathon = hackathon }
                                 )
                             }
                             // Short final columns keep the row heights of a full one
@@ -353,8 +356,11 @@ struct HackathonsView: View {
                     HackathonCompactRowView(
                         hackathon: hackathon,
                         isLiked: viewModel.isLiked(hackathon),
+                        readyCount: viewModel.readyCount(for: hackathon),
                         onToggleLike: { viewModel.toggleLike(hackathon) },
-                        onOpenDetails: { openDetails(hackathon) }
+                        onOpenDetails: { openDetails(hackathon) },
+                        onFindTeammates: { findingTeammatesFor = hackathon },
+                        onOpenDiscussion: { discussingHackathon = hackathon }
                     )
                 }
             }
