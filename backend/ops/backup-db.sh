@@ -42,8 +42,12 @@ tmp="${target}.partial"
 # Dump to a temporary name first. A backup routine that overwrites or rotates
 # before it knows the new dump is good is a way to lose every copy at once.
 log "dumping ${PGDB}"
+# `< /dev/null` is load-bearing. `docker compose exec -T` still attaches stdin, so
+# running this script from a pipe (`... | bash`) hands pg_dump the remainder of the
+# script and the rest of it silently never executes.
 if ! docker compose -f docker-compose.prod.yml exec -T postgres \
       pg_dump -U "$PGUSER" -d "$PGDB" --clean --if-exists --no-owner --no-privileges \
+      < /dev/null \
       | gzip -9 > "$tmp"; then
   log "ABORT: pg_dump failed"
   rm -f "$tmp"
