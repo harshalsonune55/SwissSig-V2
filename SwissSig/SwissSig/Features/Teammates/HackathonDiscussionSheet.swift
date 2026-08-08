@@ -91,21 +91,45 @@ struct HackathonDiscussionSheet: View {
         if viewModel.isEmpty {
             emptyState
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    olderHeader
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        olderHeader
 
-                    ForEach(viewModel.posts) { post in
-                        line(for: post)
+                        ForEach(viewModel.posts) { post in
+                            line(for: post)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                // Opens on the newest line, which is where a terminal leaves you, and stays
+                // pinned there as the content grows — which is what keeps the view in place
+                // when the keyboard comes up.
+                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                .scrollDismissesKeyboard(.interactively)
+                // Keyed on the *last* message's id rather than the count, which matters:
+                // loading earlier messages prepends rows and raises the count too, and
+                // scrolling to the bottom then would throw the reader out of the history
+                // they just asked for. The last id only changes when something arrives at
+                // the end.
+                .onChange(of: viewModel.posts.last?.id) { _, newest in
+                    guard let newest else { return }
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        proxy.scrollTo(newest, anchor: .bottom)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // The keyboard appearing shrinks the viewport; without this the newest line
+                // ends up behind it.
+                .onChange(of: isComposerFocused) { _, focused in
+                    guard focused, let newest = viewModel.posts.last?.id else { return }
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        proxy.scrollTo(newest, anchor: .bottom)
+                    }
+                }
             }
-            // Opens on the newest line, which is where a terminal leaves you.
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
         }
     }
 
@@ -245,10 +269,10 @@ struct HackathonDiscussionSheet: View {
                 .onTapGesture { isComposerFocused = true }
 
                 Button {
-                    Task {
-                        await viewModel.post()
-                        isComposerFocused = false
-                    }
+                    // Focus is deliberately kept. Dismissing the keyboard after each send
+                    // is right for a comment you leave once and wrong for a conversation —
+                    // it made every follow-up message a tap on the field first.
+                    Task { await viewModel.post() }
                 } label: {
                     Image(systemName: viewModel.isPosting ? "ellipsis" : "arrow.up")
                         .font(.system(size: 16, weight: .bold))
