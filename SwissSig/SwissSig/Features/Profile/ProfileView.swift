@@ -31,6 +31,7 @@ struct ProfileView: View {
                     header
                     teammateProfileLink
                     connectionsLink
+                    passedStoriesLink
                     blockedAccountsLink
                     rankCard
                     activityCard
@@ -185,6 +186,32 @@ struct ProfileView: View {
             let response: PendingCountResponseDTO? = try? await environment.apiClient.send(.pendingRequestCount)
             pendingRequests = response?.pending ?? 0
         }
+    }
+
+    /// Passed stories, moved off the tab bar to make room for notifications.
+    private var passedStoriesLink: some View {
+        NavigationLink {
+            DislikedView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "hand.thumbsdown.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(AppTheme.signalNeutral)
+                    .frame(width: 22)
+                Text("Passed stories")
+                    .font(.system(size: 15))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
     }
 
     private var blockedAccountsLink: some View {

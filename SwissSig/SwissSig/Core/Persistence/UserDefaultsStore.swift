@@ -14,6 +14,7 @@ final class UserDefaultsStore {
     private let languageCodeKey = "readingLanguageCode"
     private let avatarIndexKey = "avatarIndex"
     private let cachedUserKey = "cachedUser"
+    private let likedHackathonsKey = "likedHackathons"
 
     /// Cap on the remembered "already shown" history. Large enough that a reader will
     /// not see a repeat in normal use, small enough to keep UserDefaults small.
@@ -89,7 +90,7 @@ final class UserDefaultsStore {
     func clearAccountData() {
         for key in [
             cachedUserKey, seenArticleIDsKey, seenVideoIDsKey, displayNameKey, avatarIndexKey,
-            likedHackathonIDsKey, legacyAppliedHackathonIDsKey,
+            likedHackathonIDsKey, legacyAppliedHackathonIDsKey, likedHackathonsKey,
         ] {
             defaults.removeObject(forKey: key)
         }
@@ -100,6 +101,26 @@ final class UserDefaultsStore {
     /// Clips already put in front of the reader, oldest first, so the rail does not replay
     /// the same Short on the next scroll or the next launch.
     /// Hackathons the reader has liked, so the heart survives relaunching.
+    /// The liked listings themselves, not just their ids.
+    ///
+    /// Ids alone were enough while the only screen that showed them was the hackathons tab,
+    /// which had the listings in memory anyway. They are not enough for a Liked tab, and
+    /// they were quietly lossy even before that: the ids were resolved against listings
+    /// seen this session, so after a relaunch a liked hackathon stayed hidden until the
+    /// reader happened to scroll past it again.
+    var likedHackathons: [Hackathon] {
+        get {
+            guard let data = defaults.data(forKey: likedHackathonsKey) else { return [] }
+            return (try? JSONDecoder().decode([Hackathon].self, from: data)) ?? []
+        }
+        set {
+            guard let data = try? JSONEncoder().encode(newValue) else { return }
+            defaults.set(data, forKey: likedHackathonsKey)
+            // Kept in step so the id list stays the single source of "is this liked".
+            defaults.set(newValue.map(\.id), forKey: likedHackathonIDsKey)
+        }
+    }
+
     var likedHackathonIDs: [String] {
         get {
             if let stored = defaults.stringArray(forKey: likedHackathonIDsKey) { return stored }

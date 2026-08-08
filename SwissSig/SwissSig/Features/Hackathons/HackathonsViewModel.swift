@@ -65,8 +65,11 @@ final class HackathonsViewModel: ObservableObject {
     }
 
     /// Everything the reader has liked, so they can get back to it.
+    ///
+    /// Read from the store rather than from listings seen this session — otherwise a like
+    /// vanishes on relaunch until the reader scrolls past that hackathon again.
     var liked: [Hackathon] {
-        allKnown.filter { likedIDs.contains($0.id) }
+        store?.likedHackathons ?? []
     }
 
     var likedCount: Int { likedIDs.count }
@@ -83,10 +86,13 @@ final class HackathonsViewModel: ObservableObject {
     func toggleLike(_ hackathon: Hackathon) {
         if likedIDs.contains(hackathon.id) {
             likedIDs.remove(hackathon.id)
+            store?.likedHackathons.removeAll { $0.id == hackathon.id }
         } else {
             likedIDs.insert(hackathon.id)
+            // The listing itself is stored, not just its id, so the Liked tab has something
+            // to draw without the hackathons tab having loaded first.
+            store?.likedHackathons.insert(hackathon, at: 0)
         }
-        store?.likedHackathonIDs = Array(likedIDs)
     }
 
     /// Drops a like without the chance of re-adding one. The liked list deletes by row, and
@@ -94,7 +100,7 @@ final class HackathonsViewModel: ObservableObject {
     func unlike(_ hackathon: Hackathon) {
         guard likedIDs.contains(hackathon.id) else { return }
         likedIDs.remove(hackathon.id)
-        store?.likedHackathonIDs = Array(likedIDs)
+        store?.likedHackathons.removeAll { $0.id == hackathon.id }
     }
 
     /// Removes whole rows of the liked list, resolved against `liked` so the offsets mean

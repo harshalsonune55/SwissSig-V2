@@ -2,25 +2,29 @@ import SwiftUI
 
 struct MainTabView: View {
     private enum Tab {
-        case hackathons, feed, liked, disliked, profile
+        case hackathons, feed, liked, notifications, profile
     }
 
     @StateObject private var ambient = AmbientController()
+    /// Owned here because both the tab bar's badge and the notifications tab read it.
+    @StateObject private var notifications = NotificationsViewModel()
     /// Hackathons is what the app is for; the news feed is the companion to it.
     @State private var selectedTab: Tab = .hackathons
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var environment: AppEnvironment
     @Namespace private var navNamespace
 
     var body: some View {
         Group {
             switch selectedTab {
             case .hackathons:
-                HackathonsView()
+                HackathonsView(onProfileTapped: { select(.profile) })
             case .feed:
                 FeedView(onMenuTapped: { select(.profile) })
             case .liked:
                 LikedView()
-            case .disliked:
-                DislikedView()
+            case .notifications:
+                NotificationsView()
             case .profile:
                 ProfileView()
             }
@@ -30,7 +34,13 @@ struct MainTabView: View {
         // picks up and refracts the colour of the story on screen.
         .background(AmbientBackdrop(palette: ambient.palette))
         .environmentObject(ambient)
+        .environmentObject(notifications)
         .safeAreaInset(edge: .bottom) { floatingNav }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            notifications.configure(apiClient: environment.apiClient)
+            await notifications.refreshBadge()
+        }
         .onAppear {
             NotificationScheduler.requestAuthorization()
             // Fetches YouTube's player runtime and opens its connections now, while the
@@ -59,7 +69,7 @@ struct MainTabView: View {
                 navButton(icon: "trophy.fill", label: "Hackathons", tab: .hackathons)
                 navButton(icon: "newspaper.fill", label: "News", tab: .feed)
                 navButton(icon: "heart.fill", label: "Liked", tab: .liked)
-                navButton(icon: "hand.thumbsdown.fill", label: "Passed", tab: .disliked)
+                navButton(icon: "bell.fill", label: "Alerts", tab: .notifications, badge: notifications.pendingCount)
                 navButton(icon: "person.fill", label: "Profile", tab: .profile)
             }
             .frame(maxWidth: .infinity)
@@ -73,7 +83,7 @@ struct MainTabView: View {
         .padding(.bottom, 6)
     }
 
-    private func navButton(icon: String, label: String, tab: Tab) -> some View {
+    private func navButton(icon: String, label: String, tab: Tab, badge: Int = 0) -> some View {
         let isSelected = tab == selectedTab
         return Button {
             select(tab)
@@ -101,6 +111,23 @@ struct MainTabView: View {
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            // Overlaid rather than placed in the layout, so a count appearing cannot
+            // reflow the bar — the comment above about this bar's fragility still holds.
+            .overlay(alignment: .topTrailing) {
+                if badge > 0 {
+                    Text(badge > 99 ? "99+" : "\(badge)")
+                        .font(.system(size: 10, weight: .heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 17, minHeight: 17)
+                        .background(AppTheme.signalBad, in: Capsule())
+                        .overlay(Capsule().stroke(.black.opacity(0.35), lineWidth: 1.5))
+                        .offset(x: 10, y: -2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .buttonStyle(NavButtonStyle())
         .accessibilityLabel(label)

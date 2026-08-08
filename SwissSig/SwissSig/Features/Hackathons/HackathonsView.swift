@@ -8,7 +8,11 @@ import SwiftUI
 /// sense of what else was there, which is the wrong shape for a catalogue people scan for
 /// a deadline — you cannot compare two hackathons you can't see at once.
 struct HackathonsView: View {
+    /// Opens the profile, the same way the feed's avatar does.
+    var onProfileTapped: (() -> Void)?
+
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var appState: AppState
 
     /// One observed path, whether the model is made here or handed in.
     ///
@@ -18,12 +22,14 @@ struct HackathonsView: View {
     /// the same observation the app uses.
     @StateObject private var viewModel: HackathonsViewModel
 
-    init(viewModel: HackathonsViewModel? = nil) {
+    /// Explicit rather than memberwise, because the seeded `StateObject` above needs one —
+    /// which means every stored property has to be listed here too.
+    init(viewModel: HackathonsViewModel? = nil, onProfileTapped: (() -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: viewModel ?? HackathonsViewModel())
+        self.onProfileTapped = onProfileTapped
     }
 
     @Environment(\.openURL) private var openURL
-    @State private var showingLiked = false
     /// Lights the room behind the page from the feature card currently on screen. Held here
     /// rather than pushed into the shared `AmbientController` so the wash cannot outlive
     /// this tab — the liked and profile tabs have nothing to reset it with.
@@ -46,16 +52,20 @@ struct HackathonsView: View {
     private let cardInset: CGFloat = 20
     private let cardGap: CGFloat = 12
 
-    /// Explicit, from a measured container.
+    /// One page of the carousel: the full measured width of the scroll view.
     ///
-    /// `containerRelativeFrame` was doing this before, and what "the container" meant to it
-    /// alongside `contentMargins` was ambiguous enough that cards kept settling off-centre.
-    /// Measuring the scroll view and stating the width outright removes the guesswork.
-    private var cardWidth: CGFloat {
+    /// The card's own inset lives inside this, not outside it. Sizing the *item* to the
+    /// container and padding within is what makes paging exact — an item narrower than a
+    /// page, with the difference made up by content margins, is what kept leaving cards
+    /// off-centre with a sliver of the previous one showing.
+    private var pageWidth: CGFloat {
         // A sane first frame before the measurement lands, rather than zero-width cards.
-        guard carouselWidth > 0 else { return 320 }
-        return max(carouselWidth - cardInset * 2, 0)
+        carouselWidth > 0 ? carouselWidth : 360
     }
+
+    /// Width available to a card once its page inset is taken off. Also used by the
+    /// section columns, so the two line up down the page.
+    private var cardWidth: CGFloat { max(pageWidth - cardInset * 2, 0) }
 
     /// Long enough to read a card, short enough that the carousel is visibly alive.
     private let cycleInterval: UInt64 = 4
@@ -96,14 +106,12 @@ struct HackathonsView: View {
             .background(AmbientBackdrop(palette: palette, spread: .aroundTop))
             .navigationTitle("Hackathons")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { likedButton }
+                ToolbarItem(placement: .topBarLeading) { profileButton }
+                ToolbarItem(placement: .topBarTrailing) { brandMark }
             }
             .navigationDestination(for: HackathonSection.self) { section in
                 sectionList(section)
             }
-        }
-        .sheet(isPresented: $showingLiked) {
-            LikedHackathonsSheet(viewModel: viewModel)
         }
         .sheet(item: $findingTeammatesFor) { hackathon in
             TeammatesSheet(hackathon: hackathon)
@@ -129,17 +137,34 @@ struct HackathonsView: View {
 
     // MARK: - Chrome
 
-    private var likedButton: some View {
-        Button {
-            showingLiked = true
-        } label: {
-            Label("\(viewModel.likedCount)", systemImage: "heart.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(AppTheme.signalBad)
+    private var profileButton: some View {
+        Button { onProfileTapped?() } label: {
+            AvatarImageView(
+                avatar: environment.userDefaultsStore.avatarIndex.map(Avatar.init(index:))
+                    ?? Avatar.forKey(appState.currentUser?.id ?? appState.currentUser?.email),
+                customImage: environment.profileImageStore.image,
+                size: 32
+            )
         }
-        .opacity(viewModel.likedCount > 0 ? 1 : 0)
-        .disabled(viewModel.likedCount == 0)
-        .accessibilityLabel("\(viewModel.likedCount) liked hackathons")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Your profile")
+    }
+
+    /// The same mark and wordmark the feed carries, so the two tabs read as one app.
+    private var brandMark: some View {
+        HStack(spacing: 7) {
+            // The logo artwork ships on an opaque black tile, which reads as a stray square
+            // once the backdrop is lit — clipping to the circle the mark already is hides it.
+            Image("AppLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 24)
+                .clipShape(Circle())
+            Text("SwissSig")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(AppTheme.textPrimary)
+        }
+        .accessibilityHidden(true)
     }
 
     // MARK: - Catalogue
@@ -224,7 +249,7 @@ struct HackathonsView: View {
     /// the next card peek in from the edge instead of being clipped away.
     private var featuredCarousel: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: cardGap) {
+            LazyHStack(alignment: .top, spacing: 0) {
                 ForEach(viewModel.featured) { hackathon in
                     HackathonFeatureCardView(
                         hackathon: hackathon,
@@ -236,22 +261,21 @@ struct HackathonsView: View {
                         onOpenDiscussion: { discussingHackathon = hackathon }
                     )
                     .frame(width: cardWidth)
+                    // The page is the whole width; the card sits inset within it, so one
+                    // card fills the screen and nothing of its neighbours shows.
+                    .frame(width: pageWidth)
                     .id(hackathon.id)
                 }
             }
             .scrollTargetLayout()
         }
-        .contentMargins(.horizontal, cardInset, for: .scrollContent)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { carouselWidth = $0 }
-        // `alwaysByOne` rather than plain `viewAligned`: without it a firm swipe carries
-        // past several cards and settles wherever the deceleration happens to end, which is
-        // what left a card sitting off-centre with its title pushed to one side. One card
-        // per gesture means every gesture ends on a card, squarely.
-        .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
-        // Centre rather than the default leading edge, so the timer's programmatic scroll
-        // settles in exactly the place a manual swipe does. The two agree anyway while the
-        // margins are equal, but relying on that would break the day they aren't.
-        .scrollPosition(id: $featuredID, anchor: .center)
+        // Paging, now that a page is exactly one screen wide: each swipe moves precisely one
+        // container width, so a card can only ever land flush. viewAligned had to reconcile
+        // an item width, a gap and content margins, and the arithmetic was never quite
+        // right — cards drifted and the previous one stayed half on screen.
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $featuredID)
         .scrollIndicators(.hidden)
         .onChange(of: featuredID) { _, id in noteFeaturedChange(id) }
     }
@@ -427,7 +451,7 @@ struct HackathonsView: View {
             guard viewModel.featured.count > 1 else { continue }
             // Held back while a sheet is over the page, or the reader returns to find the
             // carousel somewhere else entirely.
-            guard findingTeammatesFor == nil, discussingHackathon == nil, !showingLiked else { continue }
+            guard findingTeammatesFor == nil, discussingHackathon == nil else { continue }
 
             if let pausedUntil, Date() < pausedUntil { continue }
 
@@ -527,79 +551,3 @@ struct HackathonsView: View {
     }
 }
 
-/// Everything the reader has liked, so they can get back to it — or take it off the list.
-///
-/// Observes the model rather than taking a snapshot array, so a row deleted here leaves
-/// the list immediately instead of waiting for the sheet to be reopened.
-private struct LikedHackathonsSheet: View {
-    @ObservedObject var viewModel: HackathonsViewModel
-
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if viewModel.liked.isEmpty {
-                    Text("Nothing liked yet.")
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List {
-                        ForEach(viewModel.liked) { hackathon in
-                            row(for: hackathon)
-                        }
-                        .onDelete { offsets in
-                            withAnimation { viewModel.unlikeLiked(at: offsets) }
-                        }
-                    }
-                    .scrollContentBackground(.hidden)
-                }
-            }
-            .background(AppTheme.background)
-            .navigationTitle("Liked")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    if !viewModel.liked.isEmpty { EditButton() }
-                }
-            }
-        }
-        .preferredColorScheme(.dark)
-    }
-
-    private func row(for hackathon: Hackathon) -> some View {
-        Button {
-            if let url = hackathon.eventURL { openURL(url) }
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(hackathon.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                Text(hackathon.rowSubtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
-        }
-        .listRowBackground(AppTheme.surface)
-        // Swipe is the fast path; `onDelete` above covers the same thing in edit mode for
-        // anyone who doesn't reach for it.
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                withAnimation { viewModel.unlike(hackathon) }
-            } label: {
-                Label("Remove", systemImage: "trash")
-            }
-        }
-        .contextMenu {
-            Button(role: .destructive) {
-                withAnimation { viewModel.unlike(hackathon) }
-            } label: {
-                Label("Remove from liked", systemImage: "heart.slash")
-            }
-        }
-    }
-}
