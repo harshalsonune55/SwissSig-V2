@@ -10,6 +10,7 @@ struct DiscussionListResponseDTO: Decodable {
 
 struct AddPostRequest: Encodable {
     let body: String
+    let replyToId: String?
 }
 
 struct AddPostResponseDTO: Decodable {

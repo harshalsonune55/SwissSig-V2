@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The discussion room's typography.
 ///
@@ -25,6 +26,64 @@ enum TerminalStyle {
         let cleaned = name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " }
         let first = cleaned.split(separator: " ").first.map(String.init) ?? "guest"
         return String(first.prefix(12))
+    }
+}
+
+/// Drag a message to the right to reply to it.
+///
+/// A hand-rolled gesture because `swipeActions` belongs to `List`, and the room is a
+/// `LazyVStack` in a `ScrollView` — the terminal layout depends on messages being plain
+/// wrapping text, which a `List` row will not give.
+///
+/// The gesture only claims a drag that is clearly sideways. Without that test it competes
+/// with the room's vertical scrolling and both feel broken.
+struct SwipeToReply<Content: View>: View {
+    let onReply: () -> Void
+    @ViewBuilder var content: Content
+
+    @State private var offset: CGFloat = 0
+    @State private var armed = false
+
+    /// How far to pull before letting go replies.
+    private let threshold: CGFloat = 56
+
+    var body: some View {
+        content
+            .offset(x: offset)
+            .overlay(alignment: .leading) {
+                Image(systemName: "arrowshape.turn.up.left.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(armed ? TerminalStyle.prompt : TerminalStyle.dim)
+                    // Trails the message in rather than sitting still, so the pull feels
+                    // connected to the thing being pulled.
+                    .offset(x: -30 + offset * 0.6)
+                    .opacity(Double(min(offset / threshold, 1)))
+                    .allowsHitTesting(false)
+            }
+            .animation(.interactiveSpring(response: 0.3, dampingFraction: 0.8), value: offset)
+            .gesture(
+                DragGesture(minimumDistance: 18)
+                    .onChanged { value in
+                        // Sideways only, and rightwards only. A mostly-vertical drag is the
+                        // reader scrolling and must be left alone.
+                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                        let pulled = max(0, value.translation.width)
+                        // Resists past the threshold so the pull has somewhere to stop.
+                        offset = pulled > threshold ? threshold + (pulled - threshold) * 0.25 : pulled
+
+                        if !armed && offset >= threshold {
+                            armed = true
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        } else if armed && offset < threshold {
+                            armed = false
+                        }
+                    }
+                    .onEnded { _ in
+                        if armed { onReply() }
+                        armed = false
+                        offset = 0
+                    }
+            )
     }
 }
 

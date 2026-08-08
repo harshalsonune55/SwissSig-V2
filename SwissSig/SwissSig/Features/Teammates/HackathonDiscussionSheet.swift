@@ -104,7 +104,13 @@ struct HackathonDiscussionSheet: View {
                         olderHeader
 
                         ForEach(viewModel.posts) { post in
-                            line(for: post)
+                            SwipeToReply {
+                                viewModel.replyingTo = post
+                                isComposerFocused = true
+                            } content: {
+                                line(for: post)
+                            }
+                            .id(post.id)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -127,6 +133,10 @@ struct HackathonDiscussionSheet: View {
                 }
                 .onChange(of: isComposerFocused) { _, focused in
                     guard focused else { return }
+                    follow(proxy)
+                }
+                .onChange(of: viewModel.replyingTo?.id) { _, target in
+                    guard target != nil else { return }
                     follow(proxy)
                 }
                 // The rows are laid out lazily, so on first open the last id often exists
@@ -200,6 +210,26 @@ struct HackathonDiscussionSheet: View {
         let body = Text(post.body).foregroundStyle(AppTheme.textPrimary)
 
         return VStack(alignment: .leading, spacing: 2) {
+            if let quoted = post.replyToExcerpt {
+                HStack(spacing: 6) {
+                    Rectangle()
+                        .fill(TerminalStyle.prompt.opacity(0.6))
+                        .frame(width: 2)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(post.replyToAuthorName ?? "someone")
+                            .font(TerminalStyle.meta)
+                            .foregroundStyle(TerminalStyle.prompt.opacity(0.8))
+                        Text(quoted)
+                            .font(TerminalStyle.meta)
+                            .foregroundStyle(TerminalStyle.dim)
+                            .lineLimit(2)
+                    }
+                }
+                .padding(.bottom, 2)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Replying to \(post.replyToAuthorName ?? "someone"): \(quoted)")
+            }
+
             (prompt + body)
                 .font(TerminalStyle.body)
                 .textSelection(.enabled)
@@ -270,6 +300,37 @@ struct HackathonDiscussionSheet: View {
     /// stack above the keyboard on its own, which is how CommentsSheet does it.
     private var composer: some View {
         VStack(spacing: 8) {
+            if let target = viewModel.replyingTo {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(TerminalStyle.prompt)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("replying to \(target.authorName)")
+                            .font(TerminalStyle.meta)
+                            .foregroundStyle(TerminalStyle.prompt)
+                        Text(target.body)
+                            .font(TerminalStyle.meta)
+                            .foregroundStyle(TerminalStyle.dim)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button {
+                        viewModel.replyingTo = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(TerminalStyle.dim)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel reply")
+                }
+                .padding(.leading, 10)
+                .background(TerminalStyle.prompt.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             if let errorMessage = viewModel.errorMessage {
                 Text(errorMessage)
                     .font(TerminalStyle.meta)

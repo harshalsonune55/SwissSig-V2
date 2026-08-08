@@ -10,6 +10,8 @@ final class DiscussionViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var isPosting = false
     @Published var draft = ""
+    /// The message being answered, if any. Cleared once the reply is sent.
+    @Published var replyingTo: HackathonPost?
     @Published var errorMessage: String?
 
     /// Stops automatic paging after a failure, so a rate-limited API is never answered with
@@ -84,12 +86,13 @@ final class DiscussionViewModel: ObservableObject {
         do {
             let response: AddPostResponseDTO = try await apiClient.send(
                 .addDiscussionPost(externalId: externalId),
-                body: AddPostRequest(body: body)
+                body: AddPostRequest(body: body, replyToId: replyingTo?.id)
             )
             // Appended, not inserted: the room runs oldest to newest, so a new message
             // belongs at the bottom where the reader is already looking.
             posts.append(response.post)
             draft = ""
+            replyingTo = nil
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? "Couldn't send that."
         }

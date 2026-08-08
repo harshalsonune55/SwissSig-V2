@@ -55,7 +55,11 @@ model User {
 enum NotificationKind {
   CONNECTION_REQUEST
   CONNECTION_ACCEPTED
+  /// Somebody posted in a room you have spoken in. Collapsed to one a day.
   DISCUSSION_REPLY
+  /// Somebody answered *your* message. Kept separate and never collapsed: being replied to
+  /// is addressed at you, and burying it in a per-day room digest would lose that.
+  DISCUSSION_REPLY_TO_YOU
   HACKATHON_DEADLINE
 }
 
@@ -171,6 +175,18 @@ model HackathonPost {
 
   externalId String
   body       String
+
+  /// The message this one answers.
+  ///
+  /// A plain id rather than a self-relation: the quoted text is stored alongside it, so
+  /// nothing needs to be joined to render a reply, and a reply stays readable after the
+  /// message it answers is deleted or hidden. A foreign key would either forbid that
+  /// deletion or null the link and leave the quote dangling.
+  replyToId         String?
+  replyToAuthorName String?
+  /// Trimmed at write time; a quote is a reminder, not a second copy of the message.
+  replyToExcerpt String?
+
   /// Set when moderation hides a post. Hidden rows are filtered from every read but kept,
   /// so a report can still be reviewed after the fact rather than being argued about from
   /// nothing.

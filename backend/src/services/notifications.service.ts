@@ -75,14 +75,17 @@ export async function notifyRoom(
   actorId: string,
   actorName: string,
   excerpt: string,
-  postId: string
+  postId: string,
+  /// Already told directly, so left out of the digest rather than told twice.
+  answeredUserId: string | null = null
 ): Promise<void> {
   // The aggregator's pool is empty until something has asked it for a page, so a title
   // taken only from there comes back blank on a freshly started process. Availability
   // snapshots are written at the moment somebody joins a roster and outlive the pool.
   const hackathonTitle = liveTitle ?? (await snapshotTitle(externalId));
+  const excluded = [actorId, ...(answeredUserId ? [answeredUserId] : [])];
   const participants = await prisma.hackathonPost.findMany({
-    where: { externalId, hiddenAt: null, userId: { not: actorId } },
+    where: { externalId, hiddenAt: null, userId: { notIn: excluded } },
     distinct: ["userId"],
     select: { userId: true },
     take: REPLY_FANOUT_LIMIT,
@@ -119,6 +122,40 @@ async function snapshotTitle(externalId: string): Promise<string | null> {
   });
   const snapshot = row?.hackathonSnapshot as { title?: string } | null;
   return snapshot?.title ?? null;
+}
+
+/**
+ * Tells someone their message was answered.
+ *
+ * Deliberately not folded into the room digest. A digest says "there is activity here" and
+ * is collapsed to one a day; being replied to is addressed at you, and one per reply is the
+ * point of it. The dedupe key is the reply's own id, so nothing collapses.
+ */
+export async function notifyDirectReply(
+  externalId: string,
+  liveTitle: string | null,
+  actorId: string,
+  actorName: string,
+  excerpt: string,
+  postId: string,
+  answeredUserId: string
+): Promise<void> {
+  // Answering yourself is not news. `notify` guards this too; stopping here saves the work.
+  if (answeredUserId === actorId) return;
+
+  const hidden = await blockedUserIds(actorId);
+  if (hidden.has(answeredUserId)) return;
+
+  await notify({
+    userId: answeredUserId,
+    kind: "DISCUSSION_REPLY_TO_YOU",
+    dedupeKey: `replyto:${postId}`,
+    actorId,
+    externalId,
+    hackathonTitle: liveTitle ?? (await snapshotTitle(externalId)),
+    detail: `${actorName}: ${excerpt.slice(0, 90)}`,
+    targetId: postId,
+  });
 }
 
 export async function listNotifications(

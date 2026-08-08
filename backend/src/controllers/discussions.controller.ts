@@ -5,6 +5,7 @@ import { parsePositiveInt } from "../utils/pagination";
 
 export const addPostSchema = z.object({
   body: z.string().min(1).max(discussionsService.MAX_POST_LENGTH),
+  replyToId: z.string().min(1).nullish(),
 });
 
 export const postCountsSchema = z.object({
@@ -29,7 +30,12 @@ export async function listPostsHandler(req: Request, res: Response, next: NextFu
 
 export async function addPostHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const post = await discussionsService.addPost(req.userId as string, req.params.externalId, req.body.body);
+    const post = await discussionsService.addPost(
+      req.userId as string,
+      req.params.externalId,
+      req.body.body,
+      req.body.replyToId ?? null
+    );
     res.status(201).json({ post });
   } catch (err) {
     next(err);

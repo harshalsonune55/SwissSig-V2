@@ -140,6 +140,7 @@ struct NotificationsView: View {
         case .connectionRequest: return AppTheme.signalLive
         case .connectionAccepted: return AppTheme.signalGood
         case .discussionReply: return AppTheme.signalGood
+        case .discussionReplyToYou: return AppTheme.signalLive
         case .hackathonDeadline: return AppTheme.signalBad
         case .other: return AppTheme.textTertiary
         }

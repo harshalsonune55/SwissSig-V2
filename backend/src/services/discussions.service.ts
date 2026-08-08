@@ -2,16 +2,22 @@ import { prisma } from "../db/prisma";
 import { ApiError } from "../types";
 import { authorNameFor } from "../utils/displayName";
 import { blockedUserIds } from "./moderation.service";
-import { notifyRoom } from "./notifications.service";
+import { notifyRoom, notifyDirectReply } from "./notifications.service";
 import { findHackathonById } from "./hackathons/hackathonAggregator";
 
 /** Shorter than a comment: a room reads as a conversation, not a comment section. */
 export const MAX_POST_LENGTH = 500;
 
+/** How much of the answered message is quoted back. Long enough to recognise, no longer. */
+export const MAX_QUOTE_LENGTH = 120;
+
 export interface HackathonPostDTO {
   id: string;
   body: string;
   createdAt: string;
+  replyToId: string | null;
+  replyToAuthorName: string | null;
+  replyToExcerpt: string | null;
   /// Exposed on purpose, unlike CommentDTO which deliberately never leaks a user id. Here
   /// a post has to be able to open its author's profile and be reported against them, and
   /// the id is already the route key for a profile that is public by design.
@@ -59,6 +65,9 @@ export async function listPosts(
       id: row.id,
       body: row.body,
       createdAt: row.createdAt.toISOString(),
+      replyToId: row.replyToId,
+      replyToAuthorName: row.replyToAuthorName,
+      replyToExcerpt: row.replyToExcerpt,
       authorId: row.userId,
       authorName: authorNameFor(row.user),
       isMine: row.userId === viewerId,
@@ -67,7 +76,12 @@ export async function listPosts(
   };
 }
 
-export async function addPost(userId: string, externalId: string, rawBody: string): Promise<HackathonPostDTO> {
+export async function addPost(
+  userId: string,
+  externalId: string,
+  rawBody: string,
+  replyToId: string | null
+): Promise<HackathonPostDTO> {
   const body = rawBody.trim();
 
   if (body.length === 0) {
@@ -77,21 +91,54 @@ export async function addPost(userId: string, externalId: string, rawBody: strin
     throw new ApiError(400, "VALIDATION_ERROR", `A message can't be longer than ${MAX_POST_LENGTH} characters.`);
   }
 
+  // The quoted text is copied in at write time rather than joined on read, so the quote
+  // survives the answered message being deleted or hidden. A reply that suddenly quotes
+  // nothing is worse than one quoting something no longer in the room.
+  let parent: { id: string; userId: string; body: string; authorName: string } | null = null;
+  if (replyToId) {
+    const found = await prisma.hackathonPost.findFirst({
+      where: { id: replyToId, externalId, hiddenAt: null },
+      include: { user: { select: { displayName: true, email: true } } },
+    });
+    // A reply to something that is gone is accepted as a plain message rather than
+    // rejected — the reader has already typed it.
+    if (found) {
+      parent = { id: found.id, userId: found.userId, body: found.body, authorName: authorNameFor(found.user) };
+    }
+  }
+
   const row = await prisma.hackathonPost.create({
-    data: { userId, externalId, body },
+    data: {
+      userId,
+      externalId,
+      body,
+      replyToId: parent?.id ?? null,
+      replyToAuthorName: parent?.authorName ?? null,
+      replyToExcerpt: parent ? parent.body.slice(0, MAX_QUOTE_LENGTH) : null,
+    },
     include: { user: { select: { displayName: true, email: true } } },
   });
 
   const authorName = authorNameFor(row.user);
 
+  const title = findHackathonById(externalId)?.title ?? null;
+
   // Not awaited into the response: the message is already saved, and the fan-out must not
   // make posting feel slower or fail if a notification cannot be written.
-  void notifyRoom(externalId, findHackathonById(externalId)?.title ?? null, userId, authorName, body, row.id);
+  if (parent) {
+    // Answered directly, so that person gets a notification of their own — and is left out
+    // of the room digest below, or they would be told the same thing twice.
+    void notifyDirectReply(externalId, title, userId, authorName, body, row.id, parent.userId);
+  }
+  void notifyRoom(externalId, title, userId, authorName, body, row.id, parent?.userId ?? null);
 
   return {
     id: row.id,
     body: row.body,
     createdAt: row.createdAt.toISOString(),
+    replyToId: row.replyToId,
+    replyToAuthorName: row.replyToAuthorName,
+    replyToExcerpt: row.replyToExcerpt,
     authorId: row.userId,
     authorName,
     isMine: true,

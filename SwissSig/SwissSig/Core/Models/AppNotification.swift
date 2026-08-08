@@ -24,6 +24,7 @@ struct AppNotification: Codable, Identifiable, Hashable {
         case connectionRequest = "CONNECTION_REQUEST"
         case connectionAccepted = "CONNECTION_ACCEPTED"
         case discussionReply = "DISCUSSION_REPLY"
+        case discussionReplyToYou = "DISCUSSION_REPLY_TO_YOU"
         case hackathonDeadline = "HACKATHON_DEADLINE"
         case other
     }
@@ -41,6 +42,7 @@ struct AppNotification: Codable, Identifiable, Hashable {
         case .connectionRequest: return "\(actorName ?? "Someone") wants to team up"
         case .connectionAccepted: return "\(actorName ?? "Someone") accepted your request"
         case .discussionReply: return "New messages"
+        case .discussionReplyToYou: return "\(actorName ?? "Someone") replied to you"
         case .hackathonDeadline: return "Closing soon"
         case .other: return actorName ?? "Something happened"
         }
@@ -51,6 +53,7 @@ struct AppNotification: Codable, Identifiable, Hashable {
         case .connectionRequest: return "person.badge.plus"
         case .connectionAccepted: return "checkmark"
         case .discussionReply: return "terminal.fill"
+        case .discussionReplyToYou: return "arrowshape.turn.up.left.fill"
         case .hackathonDeadline: return "clock.fill"
         case .other: return "bell.fill"
         }
