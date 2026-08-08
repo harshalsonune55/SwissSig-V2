@@ -27,19 +27,24 @@ struct HackathonFeatureCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             eyebrow
+
+            // Two lines are *reserved* whether or not the title needs them. Without this a
+            // one-line title makes a shorter card, and the carousel then shows neighbours at
+            // different heights with their artwork visibly out of line.
             Text(hackathon.title)
-                .font(.system(size: 25, weight: .bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(AppTheme.textPrimary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.system(size: 21, weight: .regular))
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .lineLimit(1)
-            }
+                .lineLimit(2, reservesSpace: true)
+                .minimumScaleFactor(0.85)
+                .multilineTextAlignment(.leading)
+
+            Text(subtitle ?? " ")
+                .font(.system(size: 15))
+                .foregroundStyle(AppTheme.textSecondary)
+                .lineLimit(1)
+
             artworkCard
-                .padding(.top, 12)
+                .padding(.top, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -91,6 +96,7 @@ struct HackathonFeatureCardView: View {
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .overlay(alignment: .bottom) { frostedRow }
             .overlay(alignment: .topTrailing) { heart }
+            .overlay(alignment: .topLeading) { artworkActions }
             .overlay {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .strokeBorder(.white.opacity(0.12), lineWidth: 1)
@@ -145,8 +151,8 @@ struct HackathonFeatureCardView: View {
                 .aspectRatio(contentMode: .fit)
                 .padding(.horizontal, 22)
                 // Keeps the artwork clear of the frosted row rather than tucked behind it.
-                .padding(.bottom, 74)
-                .padding(.top, 18)
+                .padding(.bottom, 78)
+                .padding(.top, 60)
         }
         .clipped()
     }
@@ -176,7 +182,7 @@ struct HackathonFeatureCardView: View {
             rowMark
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(hackathon.prize ?? hackathon.title)
+                Text(hackathon.prize ?? hackathon.statusLabel.capitalized)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(hackathon.prize == nil ? AppTheme.textPrimary : Color(hex: 0xFFC85C))
                     .lineLimit(1)
@@ -184,77 +190,80 @@ struct HackathonFeatureCardView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(AppTheme.textSecondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.9)
             }
 
             Spacer(minLength: 8)
 
-            teammatesPill
-            discussionGlyph
-
+            // One action here, as the App Store has it. The teammates and discussion
+            // buttons used to sit in this row too, and between them they squeezed the row's
+            // text down to "Adobe U…", "Closes Oct…" and a button reading "Vi…". They now
+            // live on the artwork, where they have room.
             Button(action: onOpenDetails) {
                 Text("View")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .padding(.horizontal, 20)
-                    .frame(height: 34)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 22)
+                    .frame(height: 36)
+                    .background(Color.white, in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .fixedSize()
             .accessibilityLabel("View details for \(hackathon.title)")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 11)
+        .padding(.vertical, 12)
         .background(.ultraThinMaterial)
     }
 
-    /// The way into the teammate roster, and the only place the count is shown.
+    /// Teammates and discussion, as glass chips on the artwork opposite the heart.
     ///
-    /// Always offered, even at zero — someone has to be first, and a control that appears
-    /// only once it is already useful is a control nobody discovers.
-    @ViewBuilder
-    private var teammatesPill: some View {
-        if let onFindTeammates {
-            Button(action: onFindTeammates) {
-                HStack(spacing: 5) {
-                    Image(systemName: readyCount > 0 ? "person.2.fill" : "person.badge.plus")
-                        .font(.system(size: 12, weight: .semibold))
-                    if readyCount > 0 {
-                        Text("\(readyCount)")
-                            .font(.system(size: 14, weight: .bold))
-                            .monospacedDigit()
+    /// Up here they get their own space and read as things belonging to the event, rather
+    /// than competing with the title for room in the strip below.
+    private var artworkActions: some View {
+        HStack(spacing: 8) {
+            if let onFindTeammates {
+                Button(action: onFindTeammates) {
+                    HStack(spacing: 5) {
+                        Image(systemName: readyCount > 0 ? "person.2.fill" : "person.badge.plus")
+                            .font(.system(size: 12, weight: .semibold))
+                        if readyCount > 0 {
+                            Text("\(readyCount)")
+                                .font(.system(size: 13, weight: .bold))
+                                .monospacedDigit()
+                        }
                     }
-                }
-                .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : AppTheme.textPrimary)
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                readyCount > 0
-                    ? "\(readyCount) ready to connect for \(hackathon.title)"
-                    : "Find teammates for \(hackathon.title)"
-            )
-        }
-    }
-
-    /// The way into the hackathon's shared room.
-    @ViewBuilder
-    private var discussionGlyph: some View {
-        if let onOpenDiscussion {
-            Button(action: onOpenDiscussion) {
-                Image(systemName: "terminal.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .frame(width: 34, height: 34)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : .white)
+                    .padding(.horizontal, 11)
+                    .frame(height: 34)
+                    .background(.black.opacity(0.35), in: Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 1))
                     .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    readyCount > 0
+                        ? "\(readyCount) ready to connect for \(hackathon.title)"
+                        : "Find teammates for \(hackathon.title)"
+                )
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Discussion for \(hackathon.title)")
+
+            if let onOpenDiscussion {
+                Button(action: onOpenDiscussion) {
+                    Image(systemName: "terminal.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.black.opacity(0.35), in: Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Discussion for \(hackathon.title)")
+            }
         }
+        .padding(14)
     }
 
     private var rowMark: some View {

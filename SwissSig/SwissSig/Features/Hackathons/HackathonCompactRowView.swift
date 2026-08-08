@@ -23,20 +23,30 @@ struct HackathonCompactRowView: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(hackathon.rowSubtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(subtitleTint)
-                    .lineLimit(1)
+                // The prize sits on the subtitle line rather than in its own column. As a
+                // column it took a third of the width and left titles reading "Arm Create:
+                // AI Optimization Challen…" — and the deadline matters more than the money
+                // anyway, so it leads.
+                HStack(spacing: 6) {
+                    Text(hackathon.rowSubtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(subtitleTint)
+                        .lineLimit(1)
+
+                    if let prize = hackathon.prize {
+                        Text("·")
+                            .font(.system(size: 12))
+                            .foregroundStyle(AppTheme.textTertiary)
+                        Text(prize)
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundStyle(Color(hex: 0xFFC85C))
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
+                }
             }
 
             Spacer(minLength: 8)
-
-            if let prize = hackathon.prize {
-                Text(prize)
-                    .font(.system(size: 13, weight: .heavy))
-                    .foregroundStyle(Color(hex: 0xFFC85C))
-                    .lineLimit(1)
-            }
 
             heart
         }

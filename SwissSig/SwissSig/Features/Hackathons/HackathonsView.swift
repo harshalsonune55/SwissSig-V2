@@ -193,7 +193,7 @@ struct HackathonsView: View {
     /// the next card peek in from the edge instead of being clipped away.
     private var featuredCarousel: some View {
         ScrollView(.horizontal) {
-            LazyHStack(spacing: 12) {
+            LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(viewModel.featured) { hackathon in
                     HackathonFeatureCardView(
                         hackathon: hackathon,
