@@ -41,9 +41,9 @@ struct HackathonsView: View {
     @State private var pausedUntil: Date?
 
     /// Long enough to read a card, short enough that the carousel is visibly alive.
-    private let cycleInterval: UInt64 = 10
+    private let cycleInterval: UInt64 = 4
     /// How long a deliberate swipe holds the timer off.
-    private let cyclePauseAfterTouch: TimeInterval = 25
+    private let cyclePauseAfterTouch: TimeInterval = 15
 
     /// Rows per column in a section. Three is what fits above the fold under a feature
     /// card, and is what the App Store uses.
@@ -227,8 +227,15 @@ struct HackathonsView: View {
             .scrollTargetLayout()
         }
         .contentMargins(.horizontal, 20, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
-        .scrollPosition(id: $featuredID)
+        // `alwaysByOne` rather than plain `viewAligned`: without it a firm swipe carries
+        // past several cards and settles wherever the deceleration happens to end, which is
+        // what left a card sitting off-centre with its title pushed to one side. One card
+        // per gesture means every gesture ends on a card, squarely.
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+        // Centre rather than the default leading edge, so the timer's programmatic scroll
+        // settles in exactly the place a manual swipe does. The two agree anyway while the
+        // margins are equal, but relying on that would break the day they aren't.
+        .scrollPosition(id: $featuredID, anchor: .center)
         .scrollIndicators(.hidden)
         .onChange(of: featuredID) { _, id in noteFeaturedChange(id) }
     }
