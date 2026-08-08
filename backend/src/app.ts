@@ -14,6 +14,16 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 export function createApp(): Express {
   const app = express();
 
+  // One proxy hop — Caddy terminates TLS in front of this process and forwards over
+  // loopback. Without this, `req.ip` is Caddy's address rather than the caller's, and
+  // every device on the internet shares a single rate-limit bucket: the limiter would
+  // start returning 429 to everyone the moment 300 requests had been made in total.
+  //
+  // Deliberately `1` and not `true`. Trusting every hop lets a caller spoof
+  // `X-Forwarded-For` and mint themselves an unlimited number of fresh buckets, which is
+  // no rate limit at all — express-rate-limit rejects that configuration outright.
+  app.set("trust proxy", 1);
+
   app.use(helmet());
   app.use(cors());
   app.use(express.json());
