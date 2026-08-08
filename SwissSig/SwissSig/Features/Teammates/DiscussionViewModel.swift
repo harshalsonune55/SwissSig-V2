@@ -21,6 +21,10 @@ final class DiscussionViewModel: ObservableObject {
     private var page = 1
     private let pageSize = 30
     private var hasMorePages = true
+    /// Seconds between checks for new messages while the room is open. Fast enough that a
+    /// conversation feels live, slow enough to sit well inside the endpoint's own ceiling
+    /// of one read every two seconds.
+    private let pollInterval: UInt64 = 5
 
     var canPost: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isPosting
@@ -91,6 +95,65 @@ final class DiscussionViewModel: ObservableObject {
         }
 
         isPosting = false
+    }
+
+    /// Watches for messages from other people while the room is on screen.
+    ///
+    /// This is the app's only repeating request, so it is deliberately hemmed in. It runs
+    /// only while this task is alive — the view starts it in a `.task`, so closing the sheet
+    /// cancels it — and the caller stops it when the app leaves the foreground. Failures
+    /// back off rather than retrying at the same rate, because the lesson from the paging
+    /// incident is that a loop which answers every failure with another request is how a
+    /// client takes its own backend down.
+    ///
+    /// Server-sent events would be tighter than polling, but they need a connection per
+    /// open room held on a 908Mi box and the streaming to survive Caddy — a bigger change
+    /// than this problem warrants today.
+    func watchForNewMessages() async {
+        var backoff: UInt64 = 0
+
+        while !Task.isCancelled {
+            // Base cadence, plus whatever backoff consecutive failures have earned.
+            let delay = pollInterval + backoff
+            try? await Task.sleep(for: .seconds(delay))
+            if Task.isCancelled { return }
+
+            // Never overlap a poll with a load the reader triggered.
+            guard !isLoading, !isPosting else { continue }
+
+            let arrived = await fetchNewest()
+            backoff = arrived ? 0 : min(backoff == 0 ? 5 : backoff * 2, 60)
+        }
+    }
+
+    /// Fetches the newest page and appends anything not already held.
+    ///
+    /// Separate from `loadNextPage`, which prepends older pages at the top. New messages
+    /// belong at the bottom, where the reader is looking.
+    ///
+    /// - Returns: whether the request succeeded, which is what the caller's backoff reads.
+    @discardableResult
+    private func fetchNewest() async -> Bool {
+        guard let apiClient, let externalId else { return false }
+
+        do {
+            let response: DiscussionListResponseDTO = try await apiClient.send(
+                .discussion(externalId: externalId, page: 1, pageSize: pageSize)
+            )
+
+            let known = Set(posts.map(\.id))
+            let fresh = response.posts.filter { !known.contains($0.id) }
+            if !fresh.isEmpty {
+                // The server's page is newest-first; reversed, these are the messages that
+                // arrived since the last look, in the order they were written.
+                posts.append(contentsOf: fresh.reversed())
+            }
+            return true
+        } catch {
+            // Silent. A failed background poll must not put an error banner over a room the
+            // reader is happily reading; the next attempt simply waits longer.
+            return false
+        }
     }
 
     func delete(_ post: HackathonPost) async {

@@ -12,6 +12,7 @@ struct HackathonDiscussionSheet: View {
     @EnvironmentObject private var appState: AppState
     @StateObject private var viewModel = DiscussionViewModel()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isComposerFocused: Bool
 
     private var room: String { TerminalStyle.handle(for: hackathon.title) }
@@ -55,6 +56,16 @@ struct HackathonDiscussionSheet: View {
         .task {
             viewModel.configure(apiClient: environment.apiClient, externalId: hackathon.id)
             await viewModel.loadIfNeeded()
+        }
+        // Keyed on the scene phase so the watch is torn down when the app is backgrounded
+        // and started again on return — and cancelled outright when the sheet closes, since
+        // a `task` does not outlive the view that owns it. Between the two, the room is
+        // never polled by anything the reader cannot see.
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            // Catches up immediately on return rather than waiting out the first interval.
+            await viewModel.refresh()
+            await viewModel.watchForNewMessages()
         }
     }
 

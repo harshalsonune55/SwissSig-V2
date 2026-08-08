@@ -15,6 +15,13 @@ import { connectionsRouter } from "./routes/connections.routes";
 import { discussionsRouter } from "./routes/discussions.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
+/**
+ * `/api/discussions/<id>` but deliberately not `/api/discussions/counts`, which is a POST
+ * anyway, nor `/api/discussions/id/<postId>`, which is a DELETE. Anchored so it cannot
+ * match a longer path.
+ */
+const DISCUSSION_READ = /^\/api\/discussions\/[^/]+$/;
+
 export function createApp(): Express {
   const app = express();
 
@@ -37,6 +44,11 @@ export function createApp(): Express {
       max: 300,
       standardHeaders: true,
       legacyHeaders: false,
+      // Reading a discussion room is polled while the room is open, and this limiter is
+      // per-IP: two people testing on one wifi would share the 300 and starve each other
+      // within minutes. That path carries its own per-user ceiling in discussions.routes,
+      // which is the right shape for something a client repeats on a timer.
+      skip: (req) => req.method === "GET" && DISCUSSION_READ.test(req.path),
     })
   );
 
