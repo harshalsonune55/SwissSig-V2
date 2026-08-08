@@ -2,6 +2,7 @@ import { NotificationKind, Prisma } from "@prisma/client";
 import { prisma } from "../db/prisma";
 import { authorNameFor } from "../utils/displayName";
 import { blockedUserIds } from "./moderation.service";
+import { publishToUser } from "../realtime/hub";
 
 export interface NotificationDTO {
   id: string;
@@ -66,6 +67,11 @@ export async function notify(input: NotificationInput): Promise<void> {
       create: { userId: input.userId, dedupeKey: input.dedupeKey, ...data },
       update: { ...data, createdAt: new Date(), readAt: null },
     });
+
+    // A nudge carrying the new count, not the notification itself. The client refetches,
+    // which keeps one shape of the DTO rather than a second one built here that would have
+    // to be kept in step with the endpoint's.
+    publishToUser(input.userId, { type: "notification", unread: await unreadCount(input.userId) });
   } catch {
     // Non-fatal by design; see above.
   }

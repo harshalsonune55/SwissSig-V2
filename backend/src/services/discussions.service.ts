@@ -4,6 +4,7 @@ import { authorNameFor } from "../utils/displayName";
 import { blockedUserIds } from "./moderation.service";
 import { notifyRoom, notifyDirectReply } from "./notifications.service";
 import { findHackathonById } from "./hackathons/hackathonAggregator";
+import { publishToRoom } from "../realtime/hub";
 
 /** Shorter than a comment: a room reads as a conversation, not a comment section. */
 export const MAX_POST_LENGTH = 500;
@@ -123,16 +124,7 @@ export async function addPost(
 
   const title = findHackathonById(externalId)?.title ?? null;
 
-  // Not awaited into the response: the message is already saved, and the fan-out must not
-  // make posting feel slower or fail if a notification cannot be written.
-  if (parent) {
-    // Answered directly, so that person gets a notification of their own — and is left out
-    // of the room digest below, or they would be told the same thing twice.
-    void notifyDirectReply(externalId, title, userId, authorName, body, row.id, parent.userId);
-  }
-  void notifyRoom(externalId, title, userId, authorName, body, row.id, parent?.userId ?? null);
-
-  return {
+  const dto: HackathonPostDTO = {
     id: row.id,
     body: row.body,
     createdAt: row.createdAt.toISOString(),
@@ -143,6 +135,22 @@ export async function addPost(
     authorName,
     isMine: true,
   };
+
+  // The message itself rather than a nudge: a room is the one place where waiting for a
+  // refetch would be felt. `isMine` is corrected per-recipient on the client, which is the
+  // one field that cannot be right for everybody in a broadcast.
+  publishToRoom(externalId, { type: "message", externalId, post: dto }, userId);
+
+  // Not awaited into the response: the message is already saved, and the fan-out must not
+  // make posting feel slower or fail if a notification cannot be written.
+  if (parent) {
+    // Answered directly, so that person gets a notification of their own — and is left out
+    // of the room digest below, or they would be told the same thing twice.
+    void notifyDirectReply(externalId, title, userId, authorName, body, row.id, parent.userId);
+  }
+  void notifyRoom(externalId, title, userId, authorName, body, row.id, parent?.userId ?? null);
+
+  return dto;
 }
 
 /**
@@ -152,11 +160,20 @@ export async function addPost(
  * window between the two and someone else's id simply matches nothing.
  */
 export async function deletePost(userId: string, postId: string): Promise<void> {
+  // Read before the delete: the room it belonged to is needed to tell that room about it.
+  const existing = await prisma.hackathonPost.findFirst({
+    where: { id: postId, userId },
+    select: { externalId: true },
+  });
+  const externalId = existing?.externalId ?? "";
+
   const result = await prisma.hackathonPost.deleteMany({ where: { id: postId, userId } });
 
   if (result.count === 0) {
     throw new ApiError(404, "NOT_FOUND", "That message no longer exists.");
   }
+
+  publishToRoom(externalId, { type: "message-deleted", externalId, postId });
 }
 
 /** Message counts for a batch of hackathons, so a page of cards can badge in one request. */

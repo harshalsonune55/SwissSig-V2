@@ -26,3 +26,24 @@ struct HackathonPost: Codable, Identifiable, Hashable {
     /// The prompt handle, e.g. "ada" in `ada@hack:~$`.
     var handle: String { TerminalStyle.handle(for: authorName) }
 }
+
+extension HackathonPost {
+    /// A copy with `isMine` corrected.
+    ///
+    /// The server broadcasts one payload to every reader of a room and marks it `isMine`
+    /// for its author; every other recipient has to fix it, because it is the one field
+    /// whose answer depends on who is looking.
+    func markingMine(_ mine: Bool) -> HackathonPost {
+        HackathonPost(
+            id: id,
+            body: body,
+            createdAt: createdAt,
+            authorId: authorId,
+            authorName: authorName,
+            isMine: mine,
+            replyToId: replyToId,
+            replyToAuthorName: replyToAuthorName,
+            replyToExcerpt: replyToExcerpt
+        )
+    }
+}

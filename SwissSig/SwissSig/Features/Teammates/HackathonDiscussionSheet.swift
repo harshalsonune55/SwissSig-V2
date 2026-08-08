@@ -80,15 +80,24 @@ struct HackathonDiscussionSheet: View {
             // room has something in it.
             if let jumpToPostId { jumpTarget = jumpToPostId }
         }
-        // Keyed on the scene phase so the watch is torn down when the app is backgrounded
-        // and started again on return — and cancelled outright when the sheet closes, since
-        // a `task` does not outlive the view that owns it. Between the two, the room is
-        // never polled by anything the reader cannot see.
+        // Joined while the room is on screen and left when it is not, so the server only
+        // broadcasts to people actually reading. A refresh on return covers anything that
+        // happened while the socket was down or the app was away.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            // Catches up immediately on return rather than waiting out the first interval.
             await viewModel.refresh()
-            await viewModel.watchForNewMessages()
+            environment.realtime.join(externalId)
+        }
+        .onDisappear { environment.realtime.leave(externalId) }
+        .onReceive(environment.realtime.events) { event in
+            switch event {
+            case .message(let room, let post) where room == externalId:
+                viewModel.receive(post, myUserId: appState.currentUser?.id)
+            case .messageDeleted(let room, let postId) where room == externalId:
+                viewModel.remove(postId: postId)
+            default:
+                break
+            }
         }
     }
 

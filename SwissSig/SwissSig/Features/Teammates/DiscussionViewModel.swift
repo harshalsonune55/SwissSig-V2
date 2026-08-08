@@ -23,10 +23,6 @@ final class DiscussionViewModel: ObservableObject {
     private var page = 1
     private let pageSize = 30
     private var hasMorePages = true
-    /// Seconds between checks for new messages while the room is open. Fast enough that a
-    /// conversation feels live, slow enough to sit well inside the endpoint's own ceiling
-    /// of one read every two seconds.
-    private let pollInterval: UInt64 = 5
 
     var canPost: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isPosting
@@ -100,33 +96,18 @@ final class DiscussionViewModel: ObservableObject {
         isPosting = false
     }
 
-    /// Watches for messages from other people while the room is on screen.
+    /// Takes a message that arrived over the socket.
     ///
-    /// This is the app's only repeating request, so it is deliberately hemmed in. It runs
-    /// only while this task is alive — the view starts it in a `.task`, so closing the sheet
-    /// cancels it — and the caller stops it when the app leaves the foreground. Failures
-    /// back off rather than retrying at the same rate, because the lesson from the paging
-    /// incident is that a loop which answers every failure with another request is how a
-    /// client takes its own backend down.
-    ///
-    /// Server-sent events would be tighter than polling, but they need a connection per
-    /// open room held on a 908Mi box and the streaming to survive Caddy — a bigger change
-    /// than this problem warrants today.
-    func watchForNewMessages() async {
-        var backoff: UInt64 = 0
+    /// `isMine` is corrected here: the server broadcasts one payload to the whole room and
+    /// cannot know who each recipient is, so the only field that differs per reader is
+    /// fixed on arrival.
+    func receive(_ post: HackathonPost, myUserId: String?) {
+        guard !posts.contains(where: { $0.id == post.id }) else { return }
+        posts.append(post.markingMine(post.authorId == myUserId))
+    }
 
-        while !Task.isCancelled {
-            // Base cadence, plus whatever backoff consecutive failures have earned.
-            let delay = pollInterval + backoff
-            try? await Task.sleep(for: .seconds(delay))
-            if Task.isCancelled { return }
-
-            // Never overlap a poll with a load the reader triggered.
-            guard !isLoading, !isPosting else { continue }
-
-            let arrived = await fetchNewest()
-            backoff = arrived ? 0 : min(backoff == 0 ? 5 : backoff * 2, 60)
-        }
+    func remove(postId: String) {
+        posts.removeAll { $0.id == postId }
     }
 
     /// Fetches the newest page and appends anything not already held.

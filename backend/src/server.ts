@@ -1,11 +1,17 @@
+import http from "http";
 import { createApp } from "./app";
 import { env } from "./config/env";
 import { warmFeedCache } from "./services/news/warmup";
 import { warmVideoCache } from "./services/news/youtubeProvider";
 import { sweepDeadlines } from "./services/notifications.service";
+import { attachRealtime } from "./realtime/hub";
 import { logger } from "./utils/logger";
 
 const app = createApp();
+// `app.listen` returns a server, but the upgrade handler has to be attached before it
+// starts accepting, so the server is created explicitly.
+const server = http.createServer(app);
+attachRealtime(server);
 
 /**
  * How often to look for hackathons about to close.
@@ -27,7 +33,7 @@ async function runDeadlineSweep(): Promise<void> {
   }
 }
 
-app.listen(env.port, () => {
+server.listen(env.port, () => {
   logger.info(`SwissSig backend listening on http://localhost:${env.port}`);
   // Fills the publisher-feed cache in the background so the first request is fast.
   warmFeedCache();

@@ -71,6 +71,8 @@ struct NotificationsView: View {
             // Opening the tab is what marks things read — there is nothing else to read.
             await notifications.markAllRead()
         }
+        .onAppear { notifications.isVisible = true }
+        .onDisappear { notifications.isVisible = false }
     }
 
     private var list: some View {

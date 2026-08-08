@@ -12,6 +12,7 @@ final class AppEnvironment: ObservableObject {
     let locationService: LocationService
     let activityLog: ActivityLog
     let profileImageStore: ProfileImageStore
+    let realtime: RealtimeClient
 
     init() {
         // Per-configuration, so Debug can point at a development server while Release
@@ -26,6 +27,7 @@ final class AppEnvironment: ObservableObject {
         let activityLog = ActivityLog()
         let profileImageStore = ProfileImageStore()
         let apiClient = APIClient(baseURL: baseURL, keychainStore: keychainStore)
+        let realtime = RealtimeClient(baseURL: baseURL, keychainStore: keychainStore)
         // AppState owns clearing local data on logout, so it needs the stores that hold it.
         let appState = AppState(
             keychainStore: keychainStore,
@@ -35,6 +37,7 @@ final class AppEnvironment: ObservableObject {
             profileImageStore: profileImageStore
         )
 
+        self.realtime = realtime
         self.keychainStore = keychainStore
         self.userDefaultsStore = userDefaultsStore
         self.savedArticlesCache = savedArticlesCache
@@ -45,7 +48,10 @@ final class AppEnvironment: ObservableObject {
         self.locationService = LocationService(store: userDefaultsStore)
 
         appState.apiClient = apiClient
-        apiClient.onUnauthorized = { [weak appState] in
+        apiClient.onUnauthorized = { [weak appState, weak realtime] in
+            // The socket authenticated with the same token, so it is no better than the
+            // session it outlived.
+            realtime?.disconnect()
             appState?.logout()
         }
     }

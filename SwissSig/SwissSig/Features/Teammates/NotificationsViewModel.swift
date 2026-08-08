@@ -31,6 +31,20 @@ final class NotificationsViewModel: ObservableObject {
         self.apiClient = apiClient
     }
 
+    /// Takes the count pushed over the socket, and pulls the list itself if it is on screen.
+    ///
+    /// The socket carries a count rather than the notification, so there is one shape of the
+    /// DTO — the endpoint's — instead of a second built for broadcasting that would have to
+    /// be kept in step with it.
+    func applyUnread(_ unread: Int) {
+        unreadCount = unread
+        guard isVisible else { return }
+        Task { await refresh() }
+    }
+
+    /// Set while the tab is on screen, so a push refetches only what somebody is looking at.
+    var isVisible = false
+
     /// One request, count only — cheap enough to call whenever the app comes forward.
     func refreshBadge() async {
         guard let apiClient else { return }

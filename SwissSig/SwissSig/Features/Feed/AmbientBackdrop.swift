@@ -95,26 +95,27 @@ struct AmbientBackdrop: View {
                     // so the glow has a direction rather than reading as a spotlight.
                     RadialGradient(
                         colors: [palette.primary.opacity(0.62), .clear],
-                        center: UnitPoint(x: 0.5, y: 0.26),
-                        startRadius: 0,
-                        endRadius: span * 0.62
-                    )
-
-                    RadialGradient(
-                        colors: [palette.secondary.opacity(0.40), .clear],
-                        center: UnitPoint(x: 0.08, y: 0.05),
+                        center: UnitPoint(x: 0.5, y: 0.20),
                         startRadius: 0,
                         endRadius: span * 0.5
                     )
 
-                    // Draws the light down into black rather than letting it stop. Without
-                    // this the pools simply end, and the seam between lit and unlit is
-                    // visible as a band across the page.
+                    RadialGradient(
+                        colors: [palette.secondary.opacity(0.40), .clear],
+                        center: UnitPoint(x: 0.08, y: 0.04),
+                        startRadius: 0,
+                        endRadius: span * 0.4
+                    )
+
+                    // Black by the time the first section heading arrives — the carousel is
+                    // roughly the top two fifths of the page, so the light is fully out at
+                    // 0.44. Graded rather than cut: a hard end reads as a band across the
+                    // page, which is the opposite of the intent.
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: AppTheme.background.opacity(0.55), location: 0.42),
-                            .init(color: AppTheme.background, location: 0.66),
+                            .init(color: AppTheme.background.opacity(0.5), location: 0.30),
+                            .init(color: AppTheme.background, location: 0.44),
                             .init(color: AppTheme.background, location: 1),
                         ],
                         startPoint: .top,

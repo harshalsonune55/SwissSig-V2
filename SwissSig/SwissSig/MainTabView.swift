@@ -39,7 +39,16 @@ struct MainTabView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             notifications.configure(apiClient: environment.apiClient)
+            // One catch-up read, then the socket keeps it current. Held only while the app
+            // is in front of somebody.
             await notifications.refreshBadge()
+            environment.realtime.connect()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { environment.realtime.disconnect() }
+        }
+        .onReceive(environment.realtime.events) { event in
+            if case .notification(let unread) = event { notifications.applyUnread(unread) }
         }
         .onAppear {
             NotificationScheduler.requestAuthorization()

@@ -45,6 +45,11 @@ struct HackathonsView: View {
     @State private var autoAdvancedTo: String?
     /// When cycling may resume after the reader took over.
     @State private var pausedUntil: Date?
+    /// Hidden once the page has been scrolled past a threshold, so the reader gets the
+    /// screen back. A small threshold rather than any movement at all, or the bar flickers
+    /// on the elastic bounce at the top.
+    @State private var headerHidden = false
+
     /// The carousel's own width, measured rather than inferred.
     @State private var carouselWidth: CGFloat = 0
 
@@ -100,7 +105,15 @@ struct HackathonsView: View {
                     catalogue
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) { topBar }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topBar
+                    // Out of the way once the reader is reading. Height as well as opacity,
+                    // or it would leave a gap where the bar used to be.
+                    .opacity(headerHidden ? 0 : 1)
+                    .frame(height: headerHidden ? 0 : nil)
+                    .clipped()
+                    .animation(.easeInOut(duration: 0.22), value: headerHidden)
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Room lighting drawn from the feature card on screen, pooled around the
             // carousel and falling away to black over the list below it.
@@ -202,8 +215,28 @@ struct HackathonsView: View {
             // rows at the bottom of the scroll, so the clearance is explicit.
             .padding(.bottom, 96)
         }
+        // Content thins out as it passes behind the bar rather than sliding under it at
+        // full strength, which read as two things overlapping rather than one layered over
+        // another. The top stop is 1 so nothing above the bar is touched.
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.86),
+                    .init(color: .black.opacity(0.12), location: 0.95),
+                    .init(color: .black.opacity(0.02), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
         .scrollIndicators(.hidden)
         .refreshable { await viewModel.refresh() }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y > 40
+        } action: { _, scrolled in
+            headerHidden = scrolled
+        }
     }
 
     /// The filter chips above the carousel. Horizontally scrolling, since the theme chips
@@ -442,7 +475,8 @@ struct HackathonsView: View {
             .padding(.top, 8)
         }
         .scrollIndicators(.hidden)
-        .background(AmbientBackdrop(palette: palette))
+        // No carousel on this screen, so nothing for a wash to come from: plain black.
+        .background(AppTheme.background)
         .navigationTitle(section.title)
         .navigationBarTitleDisplayMode(.inline)
     }
