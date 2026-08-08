@@ -178,6 +178,63 @@ extension Hackathon {
 }
 #endif
 
+/// A chip in the row above the carousel, narrowing what the page shows.
+///
+/// Themes are carried as a plain string rather than an enum because the sources keep
+/// extending that vocabulary — an enum would silently drop anything new.
+enum HackathonCategory: Hashable, Identifiable {
+    case all
+    case online
+    case inPerson
+    case theme(String)
+
+    var id: String {
+        switch self {
+        case .all: return "all"
+        case .online: return "online"
+        case .inPerson: return "in-person"
+        case .theme(let name): return "theme:\(name)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .online: return "Online"
+        case .inPerson: return "In person"
+        case .theme(let name): return name
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .all: return "square.grid.2x2.fill"
+        case .online: return "globe"
+        case .inPerson: return "mappin.and.ellipse"
+        case .theme: return "tag.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .all: return AppTheme.textSecondary
+        case .online: return AppTheme.signalLive
+        case .inPerson: return Color(hex: 0xF2A03D)
+        case .theme(let name): return Hackathon.themeTint(for: name)
+        }
+    }
+
+    func matches(_ hackathon: Hackathon) -> Bool {
+        switch self {
+        case .all: return true
+        case .online: return hackathon.isOnline
+        case .inPerson: return !hackathon.isOnline
+        case .theme(let name):
+            return hackathon.themes.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }
+    }
+}
+
 /// One titled run of listings under the featured carousel.
 ///
 /// Carries its own listings rather than a predicate so the view and the "see all" screen

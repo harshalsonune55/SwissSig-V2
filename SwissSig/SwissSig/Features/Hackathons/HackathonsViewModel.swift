@@ -35,6 +35,19 @@ final class HackathonsViewModel: ObservableObject {
 
     /// How many listings get the large treatment at the top.
     private let featuredCount = 5
+    /// Theme chips shown after the fixed three. Enough to be useful, few enough that the
+    /// row still reads as a shortcut rather than a taxonomy.
+    private let themeChipCount = 6
+
+    /// The chip row above the carousel, and which one is active.
+    @Published private(set) var categories: [HackathonCategory] = [.all, .online, .inPerson]
+    @Published private(set) var selectedCategory: HackathonCategory = .all
+
+    func select(_ category: HackathonCategory) {
+        guard category != selectedCategory else { return }
+        selectedCategory = category
+        rebuildSections()
+    }
 
     var showsErrorState: Bool {
         hackathons.isEmpty && !isLoading && errorMessage != nil
@@ -157,13 +170,29 @@ final class HackathonsViewModel: ObservableObject {
     /// "mainstream" is just the top of that order, with the added requirement of artwork,
     /// since a feature card is mostly picture.
     private func rebuildSections() {
-        let candidates = hackathons.filter { $0.isOpen && $0.thumbnailURL != nil }
+        let visible = hackathons.filter { selectedCategory.matches($0) }
+
+        // Themes are ranked by how many listings carry them, so the chip row leads with
+        // what this page actually contains rather than a fixed vocabulary. Rebuilt from
+        // the unfiltered list, or selecting a chip would remove every other chip.
+        var counts: [String: Int] = [:]
+        for hackathon in hackathons {
+            for theme in hackathon.themes where !theme.isEmpty {
+                counts[theme, default: 0] += 1
+            }
+        }
+        let topThemes = counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .prefix(themeChipCount)
+            .map { HackathonCategory.theme($0.key) }
+        categories = [.all, .online, .inPerson] + topThemes
+
+        let candidates = visible.filter { $0.isOpen && $0.thumbnailURL != nil }
         // A page with no open, illustrated listing still gets a carousel rather than a
         // hole where one should be.
-        featured = Array((candidates.isEmpty ? hackathons : candidates).prefix(featuredCount))
+        featured = Array((candidates.isEmpty ? visible : candidates).prefix(featuredCount))
 
         let featuredIDs = Set(featured.map(\.id))
-        let rest = hackathons.filter { !featuredIDs.contains($0.id) }
+        let rest = visible.filter { !featuredIDs.contains($0.id) }
 
         sections = [Hackathon.Timeline.closingSoon, .openNow, .upcoming].compactMap { timeline in
             let matching = rest.filter { $0.timeline == timeline }

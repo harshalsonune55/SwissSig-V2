@@ -108,6 +108,8 @@ struct HackathonsView: View {
             // Lazy so the load-more sentinel at the foot only runs when it is actually
             // reached, rather than firing the moment the page is built.
             LazyVStack(alignment: .leading, spacing: 30) {
+                categoryBar
+
                 featuredCarousel
 
                 ForEach(viewModel.sections) { section in
@@ -124,6 +126,56 @@ struct HackathonsView: View {
         }
         .scrollIndicators(.hidden)
         .refreshable { await viewModel.refresh() }
+    }
+
+    /// The filter chips above the carousel. Horizontally scrolling, since the theme chips
+    /// are derived from whatever the page loaded and there is no fixed number of them.
+    private var categoryBar: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(viewModel.categories) { category in
+                    categoryChip(category)
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    private func categoryChip(_ category: HackathonCategory) -> some View {
+        let isSelected = category == viewModel.selectedCategory
+        return Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                viewModel.select(category)
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: category.icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isSelected ? .black : category.tint)
+                Text(category.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(isSelected ? .black : AppTheme.textPrimary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            // Selected is a solid fill so it reads at a glance; the rest are glass, which
+            // lets the ambient wash through the way the rest of the page does.
+            .background {
+                if isSelected {
+                    Capsule().fill(.white)
+                } else {
+                    Capsule().fill(.white.opacity(0.08))
+                        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(category.title)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     /// The feature cards. `contentMargins` rather than padding on the cards themselves —
