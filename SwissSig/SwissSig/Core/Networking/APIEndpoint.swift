@@ -28,6 +28,10 @@ enum APIEndpoint {
     case myProfile
     case saveProfile
     case profile(userId: String)
+    case teammates(externalId: String, page: Int, pageSize: Int)
+    case markReady(externalId: String)
+    case unmarkReady(externalId: String)
+    case readyCounts
 
     var path: String {
         switch self {
@@ -57,18 +61,22 @@ enum APIEndpoint {
             return "/api/profiles/me"
         case .profile(let userId):
             return "/api/profiles/\(userId)"
+        case .teammates(let externalId, _, _), .markReady(let externalId), .unmarkReady(let externalId):
+            return "/api/teammates/\(externalId)"
+        case .readyCounts:
+            return "/api/teammates/counts"
         }
     }
 
     var method: HTTPMethod {
         switch self {
         case .signup, .login, .appleSignIn, .googleSignIn, .likeArticle, .dislikeArticle,
-             .addComment, .commentCounts, .saveProfile:
+             .addComment, .commentCounts, .saveProfile, .markReady, .readyCounts:
             return .post
         case .newsFeed, .videoFeed, .likedList, .dislikedList, .currentUser, .comments, .hackathons,
-             .myProfile, .profile:
+             .myProfile, .profile, .teammates:
             return .get
-        case .deleteSaved, .deleteAccount, .deleteComment:
+        case .deleteSaved, .deleteAccount, .deleteComment, .unmarkReady:
             return .delete
         }
     }
@@ -121,6 +129,11 @@ enum APIEndpoint {
             }
             return items
         case .hackathons(let page, let pageSize):
+            return [
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "pageSize", value: String(pageSize)),
+            ]
+        case .teammates(_, let page, let pageSize):
             return [
                 URLQueryItem(name: "page", value: String(page)),
                 URLQueryItem(name: "pageSize", value: String(pageSize)),

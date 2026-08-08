@@ -1,0 +1,224 @@
+import SwiftUI
+
+/// Somebody's full profile, read before deciding whether to ask to connect.
+struct TeammateProfileSheet: View {
+    let person: TeammateProfile
+    let hackathon: Hackathon
+
+    @EnvironmentObject private var environment: AppEnvironment
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    @State private var loaded: TeammateProfile?
+
+    /// The freshly fetched copy when it arrives, the roster's copy until then, so the sheet
+    /// has something to draw immediately.
+    private var shown: TeammateProfile { loaded ?? person }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    if let bio = shown.bio, !bio.isEmpty { bioCard(bio) }
+                    if !shown.specialities.isEmpty { specialitiesCard }
+                    if !shown.achievements.isEmpty { achievementsCard }
+                    contactSection
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 40)
+            }
+            .background(AppTheme.background)
+            .navigationTitle(shown.displayName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .preferredColorScheme(.dark)
+        .task {
+            // Re-fetched rather than trusted from the roster: the roster row was rendered
+            // from a page that may be minutes old, and contact visibility must be decided
+            // by the server at the moment of viewing.
+            let response: TeammateProfileResponseDTO? = try? await environment.apiClient.send(
+                .profile(userId: person.id)
+            )
+            if let response { loaded = response.profile }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 12) {
+            AvatarImageView(avatar: shown.avatar, customImage: nil, size: 96, borderWidth: 2,
+                            borderColor: .white.opacity(0.18))
+
+            VStack(spacing: 4) {
+                Text(shown.displayName)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                if let headline = shown.headline, !headline.isEmpty {
+                    Text(headline)
+                        .font(.system(size: 14))
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                if let college = shown.college, !college.isEmpty {
+                    HStack(spacing: 5) {
+                        Image(systemName: "graduationcap.fill").font(.system(size: 11))
+                        Text(college).font(.system(size: 13))
+                    }
+                    .foregroundStyle(AppTheme.textTertiary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+    }
+
+    private func bioCard(_ bio: String) -> some View {
+        card {
+            Text(bio)
+                .font(.system(size: 15))
+                .foregroundStyle(AppTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var specialitiesCard: some View {
+        card {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionTitle("Specialities")
+                FlowLayout(spacing: 8) {
+                    ForEach(shown.specialities, id: \.self) { speciality in
+                        Text(speciality)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Hackathon.themeTint(for: speciality))
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(Hackathon.themeTint(for: speciality).opacity(0.16), in: Capsule())
+                    }
+                }
+            }
+        }
+    }
+
+    private var achievementsCard: some View {
+        card {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionTitle("Achievements")
+                VStack(spacing: 0) {
+                    ForEach(Array(shown.achievements.enumerated()), id: \.element) { position, value in
+                        if position > 0 { Divider().overlay(AppTheme.border) }
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "rosette")
+                                .font(.system(size: 13))
+                                .foregroundStyle(AppTheme.signalNeutral)
+                            Text(value)
+                                .font(.system(size: 14))
+                                .foregroundStyle(AppTheme.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 9)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Contact details, or an explanation of why there aren't any yet.
+    ///
+    /// Their absence is the server's decision: it omits the key entirely unless the two
+    /// people are connected for this hackathon. The client never has them to leak.
+    @ViewBuilder
+    private var contactSection: some View {
+        if let contact = shown.contact, contact.hasAny {
+            card {
+                VStack(alignment: .leading, spacing: 12) {
+                    sectionTitle("Get in touch")
+                    if let url = contact.whatsappURL, let number = contact.whatsapp {
+                        contactRow(icon: "message.fill", tint: AppTheme.signalGood,
+                                   label: "WhatsApp", value: number, url: url)
+                    }
+                    if let url = contact.mailtoURL, let email = contact.email {
+                        contactRow(icon: "envelope.fill", tint: AppTheme.signalLive,
+                                   label: "Email", value: email, url: url)
+                    }
+                    if let url = contact.instagramURL, let handle = contact.instagram {
+                        contactRow(icon: "camera.fill", tint: Color(hex: 0xE1306C),
+                                   label: "Instagram", value: "@\(handle)", url: url)
+                    }
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppTheme.textTertiary)
+                    Text("Contact details are shared once you're connected")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                Text("Connecting is coming next — for now you can see who else is building for \(hackathon.title).")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(AppTheme.border, lineWidth: 1)
+            )
+        }
+    }
+
+    private func contactRow(icon: String, tint: Color, label: String, value: String, url: URL) -> some View {
+        Button {
+            openURL(url)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 14))
+                    .foregroundStyle(tint)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(label)
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppTheme.textTertiary)
+                    Text(value)
+                        .font(.system(size: 15))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(AppTheme.textPrimary)
+    }
+}

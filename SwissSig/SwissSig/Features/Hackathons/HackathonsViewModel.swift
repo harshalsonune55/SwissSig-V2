@@ -137,6 +137,17 @@ final class HackathonsViewModel: ObservableObject {
 
 
 
+    /// How many people have said they're ready to team up, per hackathon.
+    ///
+    /// Fetched for a whole page in one request rather than one per card — the same batching
+    /// `commentCounts` established. Hackathons nobody has joined are absent from the
+    /// server's response, so a missing key reads as zero.
+    @Published private(set) var readyCounts: [String: Int] = [:]
+
+    func readyCount(for hackathon: Hackathon) -> Int {
+        readyCounts[hackathon.id] ?? 0
+    }
+
     /// Whether there is anything left to fetch, so the view can tell "still loading" from
     /// "that's all of them".
     var canLoadMore: Bool { hasMorePages }
@@ -201,6 +212,25 @@ final class HackathonsViewModel: ObservableObject {
         }
     }
 
+    /// Badges a freshly loaded page with how many people are ready for each listing.
+    ///
+    /// Deliberately non-fatal and silent: a badge is decoration, and a failure here must
+    /// never surface as an error over a page of hackathons that loaded perfectly well — nor
+    /// halt paging, which is the mistake that once took the whole tab down.
+    private func loadReadyCounts(for hackathons: [Hackathon]) async {
+        guard let apiClient, !hackathons.isEmpty else { return }
+
+        do {
+            let response: ReadyCountsResponseDTO = try await apiClient.send(
+                .readyCounts,
+                body: ReadyCountsRequest(externalIds: hackathons.map(\.id))
+            )
+            readyCounts.merge(response.counts) { _, new in new }
+        } catch {
+            // Left as it was; the cards simply show no badge.
+        }
+    }
+
     /// Every listing seen this session, decided or not — the deck itself only holds the
     /// undecided ones, so the applied list needs its own record to read back from.
     private var allKnown: [Hackathon] = []
@@ -229,6 +259,8 @@ final class HackathonsViewModel: ObservableObject {
 
             page += 1
             hasMorePages = response.hasMore ?? !response.hackathons.isEmpty
+
+            await loadReadyCounts(for: fresh)
 
             // A page that adds nothing new leaves `hackathons.count` unchanged, and the
             // sentinel keys its task on that count — so without halting here, a run of

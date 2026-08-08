@@ -30,6 +30,8 @@ struct HackathonsView: View {
     @State private var palette: AmbientPalette = .neutral
     /// Which feature card the carousel has settled on, which is what the wash follows.
     @State private var featuredID: String?
+    /// The hackathon whose teammate roster is open, if any.
+    @State private var findingTeammatesFor: Hackathon?
 
     /// Rows per column in a section. Three is what fits above the fold under a feature
     /// card, and is what the App Store uses.
@@ -73,6 +75,9 @@ struct HackathonsView: View {
         }
         .sheet(isPresented: $showingLiked) {
             LikedHackathonsSheet(viewModel: viewModel)
+        }
+        .sheet(item: $findingTeammatesFor) { hackathon in
+            TeammatesSheet(hackathon: hackathon)
         }
         .task(id: ambientKey) {
             await refreshAmbient()
@@ -188,8 +193,10 @@ struct HackathonsView: View {
                     HackathonFeatureCardView(
                         hackathon: hackathon,
                         isLiked: viewModel.isLiked(hackathon),
+                        readyCount: viewModel.readyCount(for: hackathon),
                         onToggleLike: { viewModel.toggleLike(hackathon) },
-                        onOpenDetails: { openDetails(hackathon) }
+                        onOpenDetails: { openDetails(hackathon) },
+                        onFindTeammates: { findingTeammatesFor = hackathon }
                     )
                     .containerRelativeFrame(.horizontal, alignment: .center) { width, _ in
                         width - 40

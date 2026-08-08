@@ -38,6 +38,34 @@ model User {
   savedArticles SavedArticle[]
   comments      Comment[]
   profile       UserProfile?
+  availability  HackathonAvailability[]
+}
+
+/// "I'm ready to connect for this hackathon."
+///
+/// Not a foreign key to a hackathon, for the same reason `Comment` isn't keyed to an
+/// article: hackathons are an in-memory proxy over three upstream indexes and are never
+/// stored as entities. The snapshot is taken server-side from the aggregator's pool, so a
+/// client cannot invent a listing and mint a roster for it.
+model HackathonAvailability {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  externalId String
+  /// The listing as the server knew it, so "hackathons I'm ready for" still renders after
+  /// the listing ages out of the 30-minute pool.
+  hackathonSnapshot Json
+  /// "looking for a frontend dev" — optional, short.
+  note String?
+
+  createdAt DateTime @default(now())
+
+  /// One presence per person per event. Makes the toggle an upsert, so there is no
+  /// unique-violation race, and makes "am I ready?" a point lookup.
+  @@unique([userId, externalId])
+  /// The hot read: everyone ready for one hackathon, newest first, paged.
+  @@index([externalId, createdAt])
 }
 
 /// The teammate-facing side of an account.

@@ -131,3 +131,20 @@ export async function fetchHackathons(): Promise<{ hackathons: HackathonDTO[]; d
 
   return { hackathons: lastGood, degraded: true };
 }
+
+/**
+ * One listing by id, for features that need to record which hackathon something is about.
+ *
+ * Exists so the server never trusts a client-supplied listing. Availability rows carry a
+ * snapshot of the hackathon so "who's ready for this one" still renders after the listing
+ * drops out of the 30-minute pool — and taking that snapshot from here rather than from the
+ * request body means a hostile client cannot invent a hackathon and mint a roster for it.
+ *
+ * Reads the pool without refreshing it: this is called on write paths that should not pay
+ * for a three-index fan-out, and `lastGood` is kept without expiry precisely so an upstream
+ * outage degrades to a stale answer rather than none.
+ */
+export function findHackathonById(externalId: string): HackathonDTO | undefined {
+  const pool = cache?.value ?? lastGood;
+  return pool.find((hackathon) => hackathon.id === externalId);
+}

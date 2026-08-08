@@ -10,8 +10,11 @@ import UIKit
 struct HackathonFeatureCardView: View {
     let hackathon: Hackathon
     let isLiked: Bool
+    /// How many people have said they're ready to team up here. Zero hides the pill.
+    var readyCount: Int = 0
     let onToggleLike: () -> Void
     let onOpenDetails: () -> Void
+    var onFindTeammates: (() -> Void)?
 
     /// Re-stamped on each like so the burst replays rather than finding its state already
     /// where it wants it.
@@ -184,6 +187,8 @@ struct HackathonFeatureCardView: View {
 
             Spacer(minLength: 8)
 
+            teammatesPill
+
             Button(action: onOpenDetails) {
                 Text("View")
                     .font(.system(size: 15, weight: .bold))
@@ -199,6 +204,38 @@ struct HackathonFeatureCardView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 11)
         .background(.ultraThinMaterial)
+    }
+
+    /// The way into the teammate roster, and the only place the count is shown.
+    ///
+    /// Always offered, even at zero — someone has to be first, and a control that appears
+    /// only once it is already useful is a control nobody discovers.
+    @ViewBuilder
+    private var teammatesPill: some View {
+        if let onFindTeammates {
+            Button(action: onFindTeammates) {
+                HStack(spacing: 5) {
+                    Image(systemName: readyCount > 0 ? "person.2.fill" : "person.badge.plus")
+                        .font(.system(size: 12, weight: .semibold))
+                    if readyCount > 0 {
+                        Text("\(readyCount)")
+                            .font(.system(size: 14, weight: .bold))
+                            .monospacedDigit()
+                    }
+                }
+                .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : AppTheme.textPrimary)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                readyCount > 0
+                    ? "\(readyCount) ready to connect for \(hackathon.title)"
+                    : "Find teammates for \(hackathon.title)"
+            )
+        }
     }
 
     private var rowMark: some View {
