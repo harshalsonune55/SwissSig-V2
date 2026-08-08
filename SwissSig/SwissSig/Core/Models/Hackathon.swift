@@ -74,12 +74,134 @@ struct Hackathon: Codable, Identifiable, Hashable {
 
     var eventURL: URL? { URL(string: url) }
 
+    /// A second colour for the ambient wash, so a fallback palette has some gradient to it
+    /// rather than two copies of the same tone.
+    var accentTint: Color {
+        guard let theme = themes.first else { return sourceTint }
+        return Hackathon.themeTint(for: theme)
+    }
+
+    /// Days until submissions close, but only where the source actually states one.
+    ///
+    /// Reading this field is not as simple as it looks. Devpost sends a real countdown,
+    /// Unstop sends nothing at all, and Devfolio reuses `timeLeft` to carry its *tagline* —
+    /// so a naive parse would file "Build the future of finance" under closing soon.
+    /// Anything that isn't a recognisable duration is therefore treated as no deadline,
+    /// which is the honest answer for two of the three sources.
+    var daysRemaining: Int? {
+        guard let timeLeft else { return nil }
+        let text = timeLeft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let match = text.wholeMatch(of: Hackathon.durationPattern) else { return nil }
+
+        // "a day" and "an hour" carry no digits, so an unparsable count means one.
+        let amount = Int(match.output.amount) ?? 1
+        switch String(match.output.unit) {
+        case "month": return amount * 30
+        case "week": return amount * 7
+        case "day": return amount
+        // Anything measured in hours or less is closing today.
+        default: return 0
+        }
+    }
+
+    /// Deliberately strict: an optional leading qualifier, a count, a unit, and optionally
+    /// the word the source ends with. A tagline matches none of it.
+    private static let durationPattern = /(?:about\s+|almost\s+|less\s+than\s+|over\s+)?(?<amount>\d+|an?)\s+(?<unit>second|minute|hour|day|week|month)s?(?:\s+(?:left|remaining|to\s+go))?/
+
+    /// Where this listing belongs in the sectioned list.
+    var timeline: Timeline {
+        guard isOpen else { return .upcoming }
+        if let days = daysRemaining, days <= 7 { return .closingSoon }
+        return .openNow
+    }
+
+    enum Timeline: String, Hashable {
+        case closingSoon
+        case openNow
+        case upcoming
+    }
+
+    /// The one line of context a compact row has space for. A deadline earns the space
+    /// ahead of the date range, since it is the thing that decides whether to act.
+    var rowSubtitle: String {
+        if let days = daysRemaining {
+            switch days {
+            case 0: return "Closing today"
+            case 1: return "1 day left"
+            default: return "\(days) days left"
+            }
+        }
+        let parts = [dates, location].filter { !$0.isEmpty }
+        return parts.joined(separator: " · ")
+    }
+
     /// "24,386" rather than "24386" — these run to five figures and read badly unbroken.
     var participantsLabel: String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         let count = formatter.string(from: NSNumber(value: participants)) ?? "\(participants)"
         return participants == 1 ? "1 participant" : "\(count) participants"
+    }
+}
+
+#if DEBUG
+extension Hackathon {
+    /// Stand-in listings for previews, covering the three timelines the sections split on
+    /// plus the awkward cases — no prize, no artwork, and Devfolio's tagline arriving in
+    /// the `timeLeft` field.
+    static func preview(
+        id: String = "preview-1",
+        title: String = "Smart India Hackathon 2026",
+        prize: String? = "$50,000",
+        state: String = "open",
+        timeLeft: String? = "6 days left",
+        source: String = "Devpost",
+        thumbnailUrl: String? = nil
+    ) -> Hackathon {
+        Hackathon(
+            id: id,
+            title: title,
+            url: "https://example.com",
+            dates: "Dec 11 - 15, 2026",
+            thumbnailUrl: thumbnailUrl,
+            location: "Online",
+            isOnline: true,
+            prize: prize,
+            participants: 24386,
+            state: state,
+            organization: "Ministry of Education",
+            themes: ["Machine Learning/AI"],
+            timeLeft: timeLeft,
+            source: source
+        )
+    }
+}
+#endif
+
+/// One titled run of listings under the featured carousel.
+///
+/// Carries its own listings rather than a predicate so the view and the "see all" screen
+/// behind the chevron are guaranteed to be showing the same set.
+struct HackathonSection: Identifiable, Hashable {
+    let timeline: Hackathon.Timeline
+    let hackathons: [Hackathon]
+
+    var id: String { timeline.rawValue }
+
+    var title: String {
+        switch timeline {
+        case .closingSoon: return "Closing Soon"
+        case .openNow: return "Open Now"
+        case .upcoming: return "Upcoming"
+        }
+    }
+
+    var tint: Color {
+        switch timeline {
+        case .closingSoon: return AppTheme.signalBad
+        case .openNow: return AppTheme.signalGood
+        case .upcoming: return AppTheme.signalNeutral
+        }
     }
 }
 

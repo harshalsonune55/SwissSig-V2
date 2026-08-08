@@ -3,7 +3,17 @@ import Combine
 
 @MainActor
 final class HackathonsViewModel: ObservableObject {
-    @Published private(set) var hackathons: [Hackathon] = []
+    /// Regrouped on every change, so `featured` and `sections` cannot drift out of step
+    /// with the listings they were derived from.
+    @Published private(set) var hackathons: [Hackathon] = [] {
+        didSet { rebuildSections() }
+    }
+    /// The listings given the large treatment at the top of the tab.
+    @Published private(set) var featured: [Hackathon] = []
+    /// Everything else, grouped by how urgent it is. Rebuilt whenever `hackathons` moves
+    /// rather than computed in the view's body, which would re-derive the whole grouping on
+    /// every scroll frame.
+    @Published private(set) var sections: [HackathonSection] = []
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
     /// Set when the listings service could be reached only partially.
@@ -23,8 +33,8 @@ final class HackathonsViewModel: ObservableObject {
     private var hasMorePages = true
     private var didLoadInitial = false
 
-    /// Fetch the next page once the reader is this many cards from the end.
-    private let refillThreshold = 5
+    /// How many listings get the large treatment at the top.
+    private let featuredCount = 5
 
     var showsErrorState: Bool {
         hackathons.isEmpty && !isLoading && errorMessage != nil
@@ -68,6 +78,23 @@ final class HackathonsViewModel: ObservableObject {
         store?.likedHackathonIDs = Array(likedIDs)
     }
 
+    /// Drops a like without the chance of re-adding one. The liked list deletes by row, and
+    /// a toggle there would put a listing back if the same row were reported twice.
+    func unlike(_ hackathon: Hackathon) {
+        guard likedIDs.contains(hackathon.id) else { return }
+        likedIDs.remove(hackathon.id)
+        store?.likedHackathonIDs = Array(likedIDs)
+    }
+
+    /// Removes whole rows of the liked list, resolved against `liked` so the offsets mean
+    /// what the list showed.
+    func unlikeLiked(at offsets: IndexSet) {
+        let current = liked
+        for offset in offsets where current.indices.contains(offset) {
+            unlike(current[offset])
+        }
+    }
+
     func loadInitialIfNeeded() async {
         guard !didLoadInitial else { return }
         didLoadInitial = true
@@ -78,6 +105,9 @@ final class HackathonsViewModel: ObservableObject {
     /// rendered in a SwiftUI preview without a signed-in session behind it.
     func seed(_ hackathons: [Hackathon]) {
         self.hackathons = hackathons
+        // `liked` reads back from `allKnown`, so a seeded model has to fill it too or the
+        // liked list is empty however many hearts the preview shows filled.
+        allKnown = hackathons
         didLoadInitial = true
         hasMorePages = false
     }
@@ -85,6 +115,7 @@ final class HackathonsViewModel: ObservableObject {
     func refresh() async {
         page = 1
         hasMorePages = true
+        pagingHalted = false
         errorMessage = nil
         isDegraded = false
         hackathons = []
@@ -93,11 +124,52 @@ final class HackathonsViewModel: ObservableObject {
 
 
 
-    /// Called as the deck advances, so the next batch lands before the reader reaches the
-    /// end of the stack rather than after it.
-    func loadMoreIfNeeded(reachedIndex index: Int) async {
-        guard index >= hackathons.count - refillThreshold else { return }
+    /// Whether there is anything left to fetch, so the view can tell "still loading" from
+    /// "that's all of them".
+    var canLoadMore: Bool { hasMorePages }
+
+    /// Stops *automatic* paging until the reader asks for more by hand.
+    ///
+    /// Without this the load-more sentinel turned a single failed request into an unbounded
+    /// retry loop: the request failed, nothing recorded that it had, the sentinel was
+    /// rebuilt and asked again immediately. In production that loop issued 1,396 requests
+    /// for the same page in 16 minutes and exhausted the API's rate limit, which took the
+    /// news feed down with it — the app denying service to its own backend.
+    @Published private(set) var pagingHalted = false
+
+    /// Called when the bottom of the scroll comes into view. Silently does nothing once
+    /// paging has halted, so an eager sentinel cannot hammer the API.
+    func loadMore() async {
+        guard !pagingHalted else { return }
         await loadNextPage()
+    }
+
+    /// The reader explicitly asking for more after a failure.
+    func retryPaging() async {
+        pagingHalted = false
+        await loadNextPage()
+    }
+
+    /// Splits the listings into the featured carousel and the sections beneath it.
+    ///
+    /// The aggregator has already ordered the page by prominence — open listings first,
+    /// busiest first within each source, then interleaved so no single site dominates — so
+    /// "mainstream" is just the top of that order, with the added requirement of artwork,
+    /// since a feature card is mostly picture.
+    private func rebuildSections() {
+        let candidates = hackathons.filter { $0.isOpen && $0.thumbnailURL != nil }
+        // A page with no open, illustrated listing still gets a carousel rather than a
+        // hole where one should be.
+        featured = Array((candidates.isEmpty ? hackathons : candidates).prefix(featuredCount))
+
+        let featuredIDs = Set(featured.map(\.id))
+        let rest = hackathons.filter { !featuredIDs.contains($0.id) }
+
+        sections = [Hackathon.Timeline.closingSoon, .openNow, .upcoming].compactMap { timeline in
+            let matching = rest.filter { $0.timeline == timeline }
+            guard !matching.isEmpty else { return nil }
+            return HackathonSection(timeline: timeline, hackathons: matching)
+        }
     }
 
     /// Every listing seen this session, decided or not — the deck itself only holds the
@@ -123,12 +195,21 @@ final class HackathonsViewModel: ObservableObject {
 
             // Pages can overlap as listings move between states, so only duplicates are
             // filtered. Decided listings deliberately stay on the reel.
-            hackathons.append(contentsOf: response.hackathons.filter { !onDeck.contains($0.id) })
+            let fresh = response.hackathons.filter { !onDeck.contains($0.id) }
+            hackathons.append(contentsOf: fresh)
 
             page += 1
             hasMorePages = response.hasMore ?? !response.hackathons.isEmpty
+
+            // A page that adds nothing new leaves `hackathons.count` unchanged, and the
+            // sentinel keys its task on that count — so without halting here, a run of
+            // all-duplicate pages would ask again and again for a list that never grows.
+            if fresh.isEmpty && hasMorePages { pagingHalted = true }
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? "Couldn't load hackathons."
+            // The failure is recorded, so the next sentinel pass declines to retry. A
+            // rate-limited API must not be answered with more requests.
+            pagingHalted = true
         }
 
         isLoading = false

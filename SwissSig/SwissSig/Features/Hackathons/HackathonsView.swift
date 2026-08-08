@@ -1,16 +1,13 @@
 import SwiftUI
 
-/// Hackathons, as one large card at a time on a vertical swipe deck.
+/// Hackathons, laid out the way the App Store lays out apps: a horizontally paging row of
+/// feature cards for the listings worth stopping on, then the rest grouped by how soon
+/// they close.
 ///
-/// The list layout is kept behind the existing toolbar toggle for scanning, but the deck is
-/// what the page opens on: only one hackathon is readable at a time, with the next two
-/// hinted behind it.
+/// This replaced a vertical swipe deck. The deck showed one card at a time and gave no
+/// sense of what else was there, which is the wrong shape for a catalogue people scan for
+/// a deadline — you cannot compare two hackathons you can't see at once.
 struct HackathonsView: View {
-    enum Layout: Hashable {
-        case deck
-        case list
-    }
-
     @EnvironmentObject private var environment: AppEnvironment
 
     /// One observed path, whether the model is made here or handed in.
@@ -26,11 +23,17 @@ struct HackathonsView: View {
     }
 
     @Environment(\.openURL) private var openURL
-    @State private var layout: Layout = .deck
-    /// Position in the deck. Held here rather than in the deck so it survives the view
-    /// model publishing a new page underneath it.
-    @State private var index = 0
     @State private var showingLiked = false
+    /// Lights the room behind the page from the feature card currently on screen. Held here
+    /// rather than pushed into the shared `AmbientController` so the wash cannot outlive
+    /// this tab — the liked and profile tabs have nothing to reset it with.
+    @State private var palette: AmbientPalette = .neutral
+    /// Which feature card the carousel has settled on, which is what the wash follows.
+    @State private var featuredID: String?
+
+    /// Rows per column in a section. Three is what fits above the fold under a feature
+    /// card, and is what the App Store uses.
+    private let rowsPerColumn = 3
 
     var body: some View {
         NavigationStack {
@@ -53,23 +56,26 @@ struct HackathonsView: View {
                         .tint(AppTheme.textSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    switch layout {
-                    case .deck: deck
-                    case .list: list
-                    }
+                    catalogue
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AppTheme.background)
+            // Room lighting drawn from the feature card on screen, so the space around the
+            // page and the glass over it take on the event's own colour.
+            .background(AmbientBackdrop(palette: palette))
             .navigationTitle("Hackathons")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { layoutToggle }
                 ToolbarItem(placement: .topBarTrailing) { likedButton }
+            }
+            .navigationDestination(for: HackathonSection.self) { section in
+                sectionList(section)
             }
         }
         .sheet(isPresented: $showingLiked) {
-            LikedHackathonsSheet(hackathons: viewModel.liked)
+            LikedHackathonsSheet(viewModel: viewModel)
+        }
+        .task(id: ambientKey) {
+            await refreshAmbient()
         }
         .task {
             viewModel.configure(
@@ -78,28 +84,9 @@ struct HackathonsView: View {
             )
             await viewModel.loadInitialIfNeeded()
         }
-        .onChange(of: viewModel.hackathons.count) { _, count in
-            // A refresh can shorten the list under the reader; keep the index inside it.
-            if index >= count { index = max(0, count - 1) }
-        }
     }
 
     // MARK: - Chrome
-
-    private var layoutToggle: some View {
-        Button {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                layout = layout == .deck ? .list : .deck
-            }
-        } label: {
-            Image(systemName: layout == .deck ? "list.bullet" : "rectangle.stack.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(AppTheme.textPrimary)
-                .frame(width: 34, height: 30)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(layout == .deck ? "Show as list" : "Show as cards")
-    }
 
     private var likedButton: some View {
         Button {
@@ -114,72 +101,247 @@ struct HackathonsView: View {
         .accessibilityLabel("\(viewModel.likedCount) liked hackathons")
     }
 
-    // MARK: - Deck
+    // MARK: - Catalogue
 
-    private var deck: some View {
-        VStack(spacing: 0) {
-            HackathonDeckView(
-                hackathons: viewModel.hackathons,
-                index: $index,
-                isLiked: viewModel.isLiked,
-                onToggleLike: viewModel.toggleLike,
-                onOpenDetails: openDetails,
-                onReachIndex: { reached in
-                    Task { await viewModel.loadMoreIfNeeded(reachedIndex: reached) }
-                }
-            )
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-
-            footer
-                .frame(height: 34)
-                // Clears the floating tab bar.
-                .padding(.bottom, 92)
-        }
-    }
-
-    /// Position in the deck, and the end of it. Quiet enough not to compete with the card.
-    @ViewBuilder
-    private var footer: some View {
-        if index >= viewModel.hackathons.count - 1 && !viewModel.isLoading {
-            Text("You're all caught up")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(AppTheme.textTertiary)
-        } else {
-            Text("\(min(index + 1, viewModel.hackathons.count)) of \(viewModel.hackathons.count)")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(AppTheme.textTertiary)
-                .monospacedDigit()
-        }
-    }
-
-    // MARK: - List
-
-    private var list: some View {
+    private var catalogue: some View {
         ScrollView {
-            LazyVStack(spacing: 14) {
-                ForEach(Array(viewModel.hackathons.enumerated()), id: \.element.id) { position, hackathon in
-                    HackathonRowView(
-                        hackathon: hackathon,
-                        isLiked: viewModel.isLiked(hackathon)
-                    ) {
-                        openDetails(hackathon)
-                    }
-                    .task { await viewModel.loadMoreIfNeeded(reachedIndex: position) }
+            // Lazy so the load-more sentinel at the foot only runs when it is actually
+            // reached, rather than firing the moment the page is built.
+            LazyVStack(alignment: .leading, spacing: 30) {
+                featuredCarousel
+
+                ForEach(viewModel.sections) { section in
+                    sectionView(section)
                 }
 
-                if viewModel.isLoading {
-                    ProgressView()
-                        .tint(AppTheme.textSecondary)
-                        .padding(.vertical, 16)
+                footer
+            }
+            .padding(.top, 8)
+            // Breathing room only. The floating tab bar is a `safeAreaInset` on the shell,
+            // so the scroll view is already inset by its height — the deck this replaced
+            // added a further 92pt on top of that and left a gap the size of the bar.
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .refreshable { await viewModel.refresh() }
+    }
+
+    /// The feature cards. `contentMargins` rather than padding on the cards themselves —
+    /// it insets the content while leaving the scroll view full width, which is what lets
+    /// the next card peek in from the edge instead of being clipped away.
+    private var featuredCarousel: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 12) {
+                ForEach(viewModel.featured) { hackathon in
+                    HackathonFeatureCardView(
+                        hackathon: hackathon,
+                        isLiked: viewModel.isLiked(hackathon),
+                        onToggleLike: { viewModel.toggleLike(hackathon) },
+                        onOpenDetails: { openDetails(hackathon) }
+                    )
+                    .containerRelativeFrame(.horizontal, alignment: .center) { width, _ in
+                        width - 40
+                    }
+                    .id(hackathon.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $featuredID)
+        .scrollIndicators(.hidden)
+    }
+
+    /// A titled run of listings, three to a column, paging sideways.
+    private func sectionView(_ section: HackathonSection) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            sectionHeader(section)
+
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 12) {
+                    ForEach(Array(columns(of: section).enumerated()), id: \.offset) { _, column in
+                        VStack(spacing: 0) {
+                            ForEach(Array(column.enumerated()), id: \.element.id) { position, hackathon in
+                                if position > 0 {
+                                    Divider().overlay(AppTheme.border)
+                                }
+                                HackathonCompactRowView(
+                                    hackathon: hackathon,
+                                    isLiked: viewModel.isLiked(hackathon),
+                                    onToggleLike: { viewModel.toggleLike(hackathon) },
+                                    onOpenDetails: { openDetails(hackathon) }
+                                )
+                            }
+                            // Short final columns keep the row heights of a full one
+                            // instead of standing tall and dragging the section with them.
+                            if column.count < rowsPerColumn {
+                                Spacer(minLength: 0)
+                            }
+                        }
+                        .containerRelativeFrame(.horizontal, alignment: .top) { width, _ in
+                            width - 40
+                        }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    /// The chevron only appears when there is more behind it than the section is showing,
+    /// so it never promises a screen that turns out to be the same three rows.
+    @ViewBuilder
+    private func sectionHeader(_ section: HackathonSection) -> some View {
+        if section.hackathons.count > rowsPerColumn {
+            NavigationLink(value: section) {
+                HStack(spacing: 3) {
+                    sectionTitle(section)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(AppTheme.textTertiary)
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 20)
+        } else {
+            HStack(spacing: 3) {
+                sectionTitle(section)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private func sectionTitle(_ section: HackathonSection) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(section.tint)
+                .frame(width: 7, height: 7)
+            Text(section.title)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(AppTheme.textPrimary)
+        }
+    }
+
+    private func columns(of section: HackathonSection) -> [[Hackathon]] {
+        stride(from: 0, to: section.hackathons.count, by: rowsPerColumn).map { start in
+            Array(section.hackathons[start..<min(start + rowsPerColumn, section.hackathons.count)])
+        }
+    }
+
+    /// The foot of the page: fetches the next batch when it is scrolled into view, and says
+    /// so when there is nothing left to fetch.
+    ///
+    /// One container that is always present, rather than three mutually exclusive branches.
+    /// The branching version swapped the sentinel out for a spinner the moment a load
+    /// started and swapped it back when the load finished — a *new* view each time, whose
+    /// `task` fired again immediately. Combined with a failure that left no record of
+    /// itself, that was an unbounded request loop. Keeping one identity means the task
+    /// re-runs only when its `id` genuinely changes.
+    private var footer: some View {
+        Group {
+            if viewModel.isLoading {
+                ProgressView()
+                    .tint(AppTheme.textSecondary)
+            } else if viewModel.pagingHalted && viewModel.canLoadMore {
+                Button {
+                    Task { await viewModel.retryPaging() }
+                } label: {
+                    Text(viewModel.errorMessage == nil ? "Load more" : "Try again")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .padding(.horizontal, 24)
+                        .frame(height: 40)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            } else if !viewModel.canLoadMore {
+                Text("You're all caught up")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        // Keyed on the count so reaching the foot again after a page lands asks for the
+        // next one. `loadMore` itself declines once paging has halted, so a failure ends
+        // the sequence instead of restarting it.
+        .task(id: viewModel.hackathons.count) { await viewModel.loadMore() }
+    }
+
+    // MARK: - Section list
+
+    /// Everything in a section, behind its chevron.
+    private func sectionList(_ section: HackathonSection) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(section.hackathons.enumerated()), id: \.element.id) { position, hackathon in
+                    if position > 0 {
+                        Divider().overlay(AppTheme.border)
+                    }
+                    HackathonCompactRowView(
+                        hackathon: hackathon,
+                        isLiked: viewModel.isLiked(hackathon),
+                        onToggleLike: { viewModel.toggleLike(hackathon) },
+                        onOpenDetails: { openDetails(hackathon) }
+                    )
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
-            .padding(.bottom, 96)
         }
         .scrollIndicators(.hidden)
-        .refreshable { await viewModel.refresh() }
+        .background(AmbientBackdrop(palette: palette))
+        .navigationTitle(section.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Ambient
+
+    /// Samples the feature card's artwork for the wash behind the page.
+    ///
+    /// The high-resolution rendition is tried first and the standard one second, for the
+    /// same reason the card itself does: roughly a quarter of listings have no `large`
+    /// variant and asking for one returns a 404, not a photo.
+    private func refreshAmbient() async {
+        guard let hackathon = currentFeatured else {
+            palette = .neutral
+            return
+        }
+
+        for case let url? in [hackathon.highResThumbnailURL, hackathon.thumbnailURL] {
+            if let sampled = await ArticleImageStore.shared.palette(for: url) {
+                palette = sampled
+                return
+            }
+        }
+
+        // Sampling comes back empty for a wordmark on white and for listings with no
+        // artwork at all. Neutral is very nearly black, so falling back to it would read as
+        // the ambient light being broken rather than absent — the listing's own brand
+        // colours light the room instead.
+        palette = AmbientPalette(primary: hackathon.sourceTint, secondary: hackathon.accentTint)
+    }
+
+    private var currentFeatured: Hackathon? {
+        guard let featuredID else { return viewModel.featured.first }
+        return viewModel.featured.first { $0.id == featuredID } ?? viewModel.featured.first
+    }
+
+    /// Keyed on the card the wash should be following, not on the scroll binding alone.
+    ///
+    /// `scrollPosition(id:)` leaves its binding nil until the reader actually scrolls, so a
+    /// task keyed on `featuredID` never re-ran when the first page landed — the room stayed
+    /// lit by `.neutral`, which is so close to black that it reads as the ambient light
+    /// being broken rather than merely unset.
+    private var ambientKey: String {
+        currentFeatured?.id ?? "none"
     }
 
     // MARK: - Actions
@@ -221,119 +383,12 @@ struct HackathonsView: View {
     }
 }
 
-/// One listing in the list layout: artwork on the left, the facts beside it.
-private struct HackathonRowView: View {
-    let hackathon: Hackathon
-    let isLiked: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(alignment: .top, spacing: 14) {
-                artwork
-
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 6) {
-                        Text(hackathon.source.uppercased())
-                            .font(.system(size: 9, weight: .heavy))
-                            .tracking(0.4)
-                            .foregroundStyle(hackathon.sourceTint)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(hackathon.sourceTint.opacity(0.18), in: Capsule())
-
-                        if hackathon.isOpen {
-                            Text("OPEN")
-                                .font(.system(size: 9, weight: .heavy))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(AppTheme.signalGood, in: Capsule())
-                        }
-
-                        Spacer(minLength: 0)
-
-                        if isLiked {
-                            Image(systemName: "heart.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(AppTheme.signalBad)
-                        }
-                    }
-
-                    Text(hackathon.title)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 10) {
-                        if !hackathon.dates.isEmpty {
-                            meta(icon: "calendar", text: hackathon.dates, tint: AppTheme.textSecondary)
-                        }
-                        meta(
-                            icon: hackathon.isOnline ? "globe" : "mappin.and.ellipse",
-                            text: hackathon.location,
-                            tint: hackathon.isOnline ? AppTheme.signalLive : AppTheme.textSecondary
-                        )
-                    }
-
-                    if let prize = hackathon.prize {
-                        Text(prize)
-                            .font(.system(size: 14, weight: .heavy))
-                            .foregroundStyle(Color(hex: 0xFFC85C))
-                    }
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(AppTheme.border, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var artwork: some View {
-        Color.clear
-            .overlay {
-                AsyncImage(url: hackathon.highResThumbnailURL) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-                    case .failure:
-                        AsyncImage(url: hackathon.thumbnailURL) { fallback in
-                            fallback.resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            AppTheme.surfaceRaised
-                        }
-                    default:
-                        AppTheme.surfaceRaised
-                    }
-                }
-            }
-            .frame(width: 78, height: 78)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func meta(icon: String, text: String, tint: Color) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .semibold))
-            Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .lineLimit(1)
-        }
-        .foregroundStyle(tint)
-    }
-}
-
-/// Everything the reader has liked, so they can get back to it.
+/// Everything the reader has liked, so they can get back to it — or take it off the list.
+///
+/// Observes the model rather than taking a snapshot array, so a row deleted here leaves
+/// the list immediately instead of waiting for the sheet to be reopened.
 private struct LikedHackathonsSheet: View {
-    let hackathons: [Hackathon]
+    @ObservedObject var viewModel: HackathonsViewModel
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -341,25 +396,18 @@ private struct LikedHackathonsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if hackathons.isEmpty {
+                if viewModel.liked.isEmpty {
                     Text("Nothing liked yet.")
                         .foregroundStyle(AppTheme.textSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(hackathons) { hackathon in
-                        Button {
-                            if let url = hackathon.eventURL { openURL(url) }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(hackathon.title)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                Text("\(hackathon.dates) · \(hackathon.location)")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(AppTheme.textTertiary)
-                            }
+                    List {
+                        ForEach(viewModel.liked) { hackathon in
+                            row(for: hackathon)
                         }
-                        .listRowBackground(AppTheme.surface)
+                        .onDelete { offsets in
+                            withAnimation { viewModel.unlikeLiked(at: offsets) }
+                        }
                     }
                     .scrollContentBackground(.hidden)
                 }
@@ -371,8 +419,43 @@ private struct LikedHackathonsSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    if !viewModel.liked.isEmpty { EditButton() }
+                }
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func row(for hackathon: Hackathon) -> some View {
+        Button {
+            if let url = hackathon.eventURL { openURL(url) }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(hackathon.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text(hackathon.rowSubtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+        }
+        .listRowBackground(AppTheme.surface)
+        // Swipe is the fast path; `onDelete` above covers the same thing in edit mode for
+        // anyone who doesn't reach for it.
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                withAnimation { viewModel.unlike(hackathon) }
+            } label: {
+                Label("Remove", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            Button(role: .destructive) {
+                withAnimation { viewModel.unlike(hackathon) }
+            } label: {
+                Label("Remove from liked", systemImage: "heart.slash")
+            }
+        }
     }
 }
