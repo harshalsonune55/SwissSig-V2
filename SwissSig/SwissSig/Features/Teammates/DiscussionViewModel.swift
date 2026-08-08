@@ -159,6 +159,28 @@ final class DiscussionViewModel: ObservableObject {
         }
     }
 
+    /// Pages backwards until the quoted message is in hand, so a quote can be jumped to
+    /// even when it was written before anything currently loaded.
+    ///
+    /// Bypasses `pagingHalted` on purpose: that flag exists to stop an *automatic* sentinel
+    /// retrying into a rate limit, and this is a reader tapping a thing and expecting it to
+    /// happen. Bounded anyway, so a quote of something long gone gives up rather than
+    /// walking the whole history.
+    ///
+    /// - Returns: whether the message was found.
+    func loadUntilVisible(_ postId: String, maxPages: Int = 5) async -> Bool {
+        if posts.contains(where: { $0.id == postId }) { return true }
+
+        var attempts = 0
+        while attempts < maxPages, hasMorePages, !Task.isCancelled {
+            attempts += 1
+            await loadNextPage()
+            if posts.contains(where: { $0.id == postId }) { return true }
+        }
+
+        return false
+    }
+
     func delete(_ post: HackathonPost) async {
         guard let apiClient, post.isMine else { return }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// One shared room per hackathon, styled as a terminal session.
 ///
@@ -15,6 +16,12 @@ struct HackathonDiscussionSheet: View {
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isComposerFocused: Bool
     @State private var reportingPost: HackathonPost?
+    /// A quoted message the reader has asked to be taken to.
+    @State private var jumpTarget: String?
+    /// Briefly marks the message jumped to, so it is obvious which one it was.
+    @State private var highlighted: String?
+    /// Short-lived note when a quote points at something no longer reachable.
+    @State private var notice: String?
 
     private var room: String { TerminalStyle.handle(for: hackathon.title) }
 
@@ -139,10 +146,43 @@ struct HackathonDiscussionSheet: View {
                     guard target != nil else { return }
                     follow(proxy)
                 }
+                .onChange(of: jumpTarget) { _, target in
+                    guard let target else { return }
+                    Task { await jump(to: target, using: proxy) }
+                }
                 // The rows are laid out lazily, so on first open the last id often exists
                 // before the view that carries it does and `scrollTo` has nothing to find.
                 .onAppear { follow(proxy) }
             }
+        }
+    }
+
+    /// Takes the reader to a quoted message, fetching older pages if it is not loaded yet.
+    private func jump(to postId: String, using proxy: ScrollViewProxy) async {
+        defer { jumpTarget = nil }
+
+        guard await viewModel.loadUntilVisible(postId) else {
+            show("couldn't find that message")
+            return
+        }
+
+        withAnimation(.easeInOut(duration: 0.3)) {
+            proxy.scrollTo(postId, anchor: .center)
+        }
+        highlighted = postId
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
+        // Long enough to catch the eye after the scroll settles, short enough not to linger
+        // as though the message were selected.
+        try? await Task.sleep(for: .milliseconds(1600))
+        if highlighted == postId { highlighted = nil }
+    }
+
+    private func show(_ message: String) {
+        notice = message
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if notice == message { notice = nil }
         }
     }
 
@@ -211,23 +251,38 @@ struct HackathonDiscussionSheet: View {
 
         return VStack(alignment: .leading, spacing: 2) {
             if let quoted = post.replyToExcerpt {
-                HStack(spacing: 6) {
-                    Rectangle()
-                        .fill(TerminalStyle.prompt.opacity(0.6))
-                        .frame(width: 2)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(post.replyToAuthorName ?? "someone")
-                            .font(TerminalStyle.meta)
-                            .foregroundStyle(TerminalStyle.prompt.opacity(0.8))
-                        Text(quoted)
-                            .font(TerminalStyle.meta)
-                            .foregroundStyle(TerminalStyle.dim)
-                            .lineLimit(2)
+                Button {
+                    // Nil when the quoted message was deleted — the quote survives it, so
+                    // there is text to show but nothing to jump to.
+                    guard let target = post.replyToId else {
+                        show("that message was deleted")
+                        return
                     }
+                    jumpTarget = target
+                } label: {
+                    HStack(spacing: 6) {
+                        Rectangle()
+                            .fill(TerminalStyle.prompt.opacity(0.6))
+                            .frame(width: 2)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(post.replyToAuthorName ?? "someone")
+                                .font(TerminalStyle.meta)
+                                .foregroundStyle(TerminalStyle.prompt.opacity(0.8))
+                            Text(quoted)
+                                .font(TerminalStyle.meta)
+                                .foregroundStyle(TerminalStyle.dim)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .padding(.bottom, 2)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Replying to \(post.replyToAuthorName ?? "someone"): \(quoted)")
+                .accessibilityHint("Jumps to that message")
+                .accessibilityAddTraits(.isButton)
             }
 
             (prompt + body)
@@ -267,6 +322,13 @@ struct HackathonDiscussionSheet: View {
                 }
             }
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(
+            highlighted == post.id ? TerminalStyle.prompt.opacity(0.14) : .clear,
+            in: RoundedRectangle(cornerRadius: 6)
+        )
+        .animation(.easeInOut(duration: 0.25), value: highlighted)
         // The prompt glyphs are decoration; VoiceOver gets the sentence a person would say.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(post.authorName), \(timestamp(post.postedAt)). \(post.body)")
@@ -300,6 +362,14 @@ struct HackathonDiscussionSheet: View {
     /// stack above the keyboard on its own, which is how CommentsSheet does it.
     private var composer: some View {
         VStack(spacing: 8) {
+            if let notice {
+                Text(notice)
+                    .font(TerminalStyle.meta)
+                    .foregroundStyle(TerminalStyle.dim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
+
             if let target = viewModel.replyingTo {
                 HStack(spacing: 8) {
                     Image(systemName: "arrowshape.turn.up.left.fill")
