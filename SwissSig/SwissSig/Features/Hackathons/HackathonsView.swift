@@ -32,6 +32,8 @@ struct HackathonsView: View {
     @State private var featuredID: String?
     /// The hackathon whose teammate roster is open, if any.
     @State private var findingTeammatesFor: Hackathon?
+    /// The hackathon whose discussion room is open, if any.
+    @State private var discussingHackathon: Hackathon?
 
     /// Rows per column in a section. Three is what fits above the fold under a feature
     /// card, and is what the App Store uses.
@@ -78,6 +80,9 @@ struct HackathonsView: View {
         }
         .sheet(item: $findingTeammatesFor) { hackathon in
             TeammatesSheet(hackathon: hackathon)
+        }
+        .sheet(item: $discussingHackathon) { hackathon in
+            HackathonDiscussionSheet(hackathon: hackathon)
         }
         .task(id: ambientKey) {
             await refreshAmbient()
@@ -196,7 +201,8 @@ struct HackathonsView: View {
                         readyCount: viewModel.readyCount(for: hackathon),
                         onToggleLike: { viewModel.toggleLike(hackathon) },
                         onOpenDetails: { openDetails(hackathon) },
-                        onFindTeammates: { findingTeammatesFor = hackathon }
+                        onFindTeammates: { findingTeammatesFor = hackathon },
+                        onOpenDiscussion: { discussingHackathon = hackathon }
                     )
                     .containerRelativeFrame(.horizontal, alignment: .center) { width, _ in
                         width - 40

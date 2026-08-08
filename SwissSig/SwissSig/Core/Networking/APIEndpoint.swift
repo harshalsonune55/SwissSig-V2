@@ -43,6 +43,10 @@ enum APIEndpoint {
     case withdrawRequest(requestId: String)
     case connections(page: Int, pageSize: Int)
     case removeConnection(connectionId: String)
+    case discussion(externalId: String, page: Int, pageSize: Int)
+    case addDiscussionPost(externalId: String)
+    case deleteDiscussionPost(postId: String)
+    case discussionCounts
 
     var path: String {
         switch self {
@@ -94,6 +98,12 @@ enum APIEndpoint {
             return "/api/connections/"
         case .removeConnection(let connectionId):
             return "/api/connections/\(connectionId)"
+        case .discussion(let externalId, _, _), .addDiscussionPost(let externalId):
+            return "/api/discussions/\(externalId)"
+        case .deleteDiscussionPost(let postId):
+            return "/api/discussions/id/\(postId)"
+        case .discussionCounts:
+            return "/api/discussions/counts"
         }
     }
 
@@ -101,14 +111,15 @@ enum APIEndpoint {
         switch self {
         case .signup, .login, .appleSignIn, .googleSignIn, .likeArticle, .dislikeArticle,
              .addComment, .commentCounts, .saveProfile, .markReady, .readyCounts,
-             .sendConnectionRequest, .acceptRequest, .declineRequest:
+             .sendConnectionRequest, .acceptRequest, .declineRequest,
+             .addDiscussionPost, .discussionCounts:
             return .post
         case .newsFeed, .videoFeed, .likedList, .dislikedList, .currentUser, .comments, .hackathons,
              .myProfile, .profile, .teammates,
-             .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections:
+             .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections, .discussion:
             return .get
         case .deleteSaved, .deleteAccount, .deleteComment, .unmarkReady,
-             .withdrawRequest, .removeConnection:
+             .withdrawRequest, .removeConnection, .deleteDiscussionPost:
             return .delete
         }
     }
@@ -176,6 +187,11 @@ enum APIEndpoint {
         case .incomingRequests(let page, let pageSize),
              .outgoingRequests(let page, let pageSize),
              .connections(let page, let pageSize):
+            return [
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "pageSize", value: String(pageSize)),
+            ]
+        case .discussion(_, let page, let pageSize):
             return [
                 URLQueryItem(name: "page", value: String(page)),
                 URLQueryItem(name: "pageSize", value: String(pageSize)),

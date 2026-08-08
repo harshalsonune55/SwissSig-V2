@@ -44,6 +44,35 @@ model User {
   requestsReceived ConnectionRequest[] @relation("RequestsReceived")
   connectionsAsA   Connection[]        @relation("ConnectionsAsA")
   connectionsAsB   Connection[]        @relation("ConnectionsAsB")
+  hackathonPosts   HackathonPost[]
+}
+
+/// A message in a hackathon's shared discussion room.
+///
+/// Its own model rather than reusing `Comment`, which is already keyed by an opaque
+/// externalId and would have cost nothing. The reason is what happens next: this is the
+/// app's only public square, and every report, hide flag and content obligation will land
+/// here. Coupling the two would land every moderation change on article threads as well —
+/// a different audience, a different risk, and a different retention story.
+model HackathonPost {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  externalId String
+  body       String
+  /// Set when moderation hides a post. Hidden rows are filtered from every read but kept,
+  /// so a report can still be reviewed after the fact rather than being argued about from
+  /// nothing.
+  hiddenAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  /// Reading one room is the only hot path.
+  @@index([externalId, createdAt])
+  /// Makes "remove everything this account posted" an index scan rather than a table scan
+  /// on a ban.
+  @@index([userId])
 }
 
 enum ConnectionStatus {

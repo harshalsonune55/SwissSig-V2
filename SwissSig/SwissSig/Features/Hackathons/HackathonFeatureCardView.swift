@@ -15,6 +15,7 @@ struct HackathonFeatureCardView: View {
     let onToggleLike: () -> Void
     let onOpenDetails: () -> Void
     var onFindTeammates: (() -> Void)?
+    var onOpenDiscussion: (() -> Void)?
 
     /// Re-stamped on each like so the burst replays rather than finding its state already
     /// where it wants it.
@@ -188,6 +189,7 @@ struct HackathonFeatureCardView: View {
             Spacer(minLength: 8)
 
             teammatesPill
+            discussionGlyph
 
             Button(action: onOpenDetails) {
                 Text("View")
@@ -235,6 +237,23 @@ struct HackathonFeatureCardView: View {
                     ? "\(readyCount) ready to connect for \(hackathon.title)"
                     : "Find teammates for \(hackathon.title)"
             )
+        }
+    }
+
+    /// The way into the hackathon's shared room.
+    @ViewBuilder
+    private var discussionGlyph: some View {
+        if let onOpenDiscussion {
+            Button(action: onOpenDiscussion) {
+                Image(systemName: "terminal.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .frame(width: 34, height: 34)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Discussion for \(hackathon.title)")
         }
     }
 
