@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct MainTabView: View {
     private enum Tab {
@@ -47,63 +46,63 @@ struct MainTabView: View {
         }
     }
 
-    /// Edge to edge rather than a floating capsule: the bar spans the full width and runs
-    /// into the home-indicator area, so the buttons sit on one continuous surface instead
-    /// of an island with dead space either side.
+    /// A glass capsule that stretches nearly the full width, with a label under each icon.
+    ///
+    /// Note what is *not* here: `ignoresSafeArea`. An earlier version used it to run the
+    /// bar into the home-indicator area, which drew the buttons lower than the region
+    /// `safeAreaInset` had reserved for them — so the icons rendered in one place and
+    /// their hit targets stayed in another, and tapping a tab did nothing.
     private var floatingNav: some View {
         GlassEffectContainer(spacing: 18) {
             HStack(spacing: 0) {
-                navButton(icon: "house.fill", tab: .feed)
-                navButton(icon: "trophy.fill", tab: .hackathons)
-                navButton(icon: "heart.fill", tab: .liked)
-                navButton(icon: "hand.thumbsdown.fill", tab: .disliked)
-                navButton(icon: "person.fill", tab: .profile)
+                navButton(icon: "house.fill", label: "Home", tab: .feed)
+                navButton(icon: "trophy.fill", label: "Hackathons", tab: .hackathons)
+                navButton(icon: "heart.fill", label: "Liked", tab: .liked)
+                navButton(icon: "hand.thumbsdown.fill", label: "Passed", tab: .disliked)
+                navButton(icon: "person.fill", label: "Profile", tab: .profile)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 8)
-            // The bar's own bottom padding is the home indicator's clearance. Reading it
-            // from the safe area rather than hard-coding keeps it right on devices that
-            // have no indicator at all, where a fixed inset would leave a gap.
-            .padding(.bottom, max(bottomSafeInset, 8))
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 0))
+            .padding(.vertical, 6)
+            .padding(.horizontal, 6)
+            .glassEffect(.regular.interactive(), in: .capsule)
         }
-        // Only the bottom edge — the sides are already flush, and ignoring the top would
-        // let the bar slide up under the content it is supposed to sit below.
-        .ignoresSafeArea(edges: .bottom)
+        // Inset from the edges rather than flush: the capsule needs somewhere to be a
+        // capsule, and the ambient wash reads through the gap.
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
     }
 
-    /// The home indicator's height, or zero on devices without one.
-    private var bottomSafeInset: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }
-            .max() ?? 0
-    }
-
-    private func navButton(icon: String, tab: Tab) -> some View {
+    private func navButton(icon: String, label: String, tab: Tab) -> some View {
         let isSelected = tab == selectedTab
         return Button {
             select(tab)
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(isSelected ? AppTheme.textPrimary : AppTheme.textPrimary.opacity(0.65))
-                // Equal shares of the full width rather than a fixed 50pt, so the row
-                // fills the bar instead of huddling in the middle.
-                .frame(maxWidth: .infinity)
-                .frame(height: 46)
-                .background {
-                    if isSelected {
-                        // The selected pill is its own piece of glass that slides
-                        // between tabs, merging with the bar around it.
-                        Capsule()
-                            .fill(.white.opacity(0.18))
-                            .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
-                            .matchedGeometryEffect(id: "selectedTab", in: navNamespace)
-                    }
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                Text(label)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(isSelected ? AppTheme.signalLive : AppTheme.textPrimary.opacity(0.7))
+            // Equal shares of the full width rather than a fixed 50pt, so the row fills
+            // the bar instead of huddling in the middle.
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background {
+                if isSelected {
+                    // The selected pill slides between tabs rather than fading in and out
+                    // at each end.
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(.white.opacity(0.14))
+                        .matchedGeometryEffect(id: "selectedTab", in: navNamespace)
                 }
-                .contentShape(Capsule())
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(NavButtonStyle())
+        .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
