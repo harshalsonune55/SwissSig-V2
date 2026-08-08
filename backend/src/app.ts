@@ -18,11 +18,18 @@ import { notificationsRouter } from "./routes/notifications.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 /**
- * `/api/discussions/<id>` but deliberately not `/api/discussions/counts`, which is a POST
- * anyway, nor `/api/discussions/id/<postId>`, which is a DELETE. Anchored so it cannot
- * match a longer path.
+ * Reads a client repeats on a timer.
+ *
+ * These are exempt from the global limiter and carry their own per-user ceiling instead.
+ * The global one is per-IP, and two people testing on one wifi would share a budget that a
+ * five-second poll drains in minutes. Each pattern is anchored so it cannot match a longer
+ * path, and each is a GET — `/counts` is a POST and `/id/<x>` is a DELETE, so neither can
+ * slip through.
  */
-const DISCUSSION_READ = /^\/api\/discussions\/[^/]+$/;
+const POLLED_READS = [
+  /^\/api\/discussions\/[^/]+$/,
+  /^\/api\/teammates\/[^/]+$/,
+];
 
 export function createApp(): Express {
   const app = express();
@@ -50,7 +57,7 @@ export function createApp(): Express {
       // per-IP: two people testing on one wifi would share the 300 and starve each other
       // within minutes. That path carries its own per-user ceiling in discussions.routes,
       // which is the right shape for something a client repeats on a timer.
-      skip: (req) => req.method === "GET" && DISCUSSION_READ.test(req.path),
+      skip: (req) => req.method === "GET" && POLLED_READS.some((pattern) => pattern.test(req.path)),
     })
   );
 

@@ -12,6 +12,9 @@ final class TeammateListViewModel: ObservableObject {
     /// offer the profile editor instead of just an error.
     @Published private(set) var needsProfile = false
     @Published var errorMessage: String?
+    /// How many people are on this roster in total, the caller included. The card's pill
+    /// reads this so the number on the hackathon matches the sheet that opened from it.
+    @Published private(set) var readyTotal = 0
 
     /// Stops automatic paging after a failure. Copied from HackathonsViewModel, where its
     /// absence once turned one failed request into 1,396 in sixteen minutes and exhausted
@@ -22,6 +25,9 @@ final class TeammateListViewModel: ObservableObject {
     private var externalId: String?
     private var page = 1
     private let pageSize = 20
+    /// Matches the discussion room's cadence, and sits well inside the endpoint's own
+    /// ceiling of one read every two seconds.
+    private let pollInterval: UInt64 = 5
     private var hasMorePages = true
 
     var isEmpty: Bool { teammates.isEmpty && !isLoading && errorMessage == nil }
@@ -43,6 +49,55 @@ final class TeammateListViewModel: ObservableObject {
         pagingHalted = false
         errorMessage = nil
         needsProfile = false
+    }
+
+    /// Refreshes the roster while the sheet is open.
+    ///
+    /// Unlike the discussion room this is polled rather than pushed: nothing on the server
+    /// broadcasts "somebody joined a roster", and adding an event for it would mean a topic
+    /// per hackathon that almost never fires. A five-second read while one sheet is open is
+    /// the cheaper answer.
+    ///
+    /// Bounded the same way everything else here is — it lives inside the caller's task, so
+    /// closing the sheet cancels it, it never overlaps a load the reader triggered, and
+    /// failures back off rather than retrying at the same rate.
+    func watchRoster() async {
+        var backoff: UInt64 = 0
+
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(pollInterval + backoff))
+            if Task.isCancelled { return }
+            guard !isLoading, !isTogglingReady else { continue }
+
+            let ok = await refreshQuietly()
+            backoff = ok ? 0 : min(backoff == 0 ? 5 : backoff * 2, 60)
+        }
+    }
+
+    /// A refresh with no spinner and no error banner — a background poll must not put one
+    /// over a roster the reader is happily reading.
+    @discardableResult
+    private func refreshQuietly() async -> Bool {
+        guard let apiClient, let externalId else { return false }
+
+        do {
+            let response: TeammateListResponseDTO = try await apiClient.send(
+                .teammates(externalId: externalId, page: 1, pageSize: pageSize)
+            )
+            isReady = response.isReady
+            // Replaced rather than merged: people leave a roster as well as join it, and a
+            // merge would keep showing whoever had gone.
+            teammates = response.teammates
+            updateTotal(from: response)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The roster excludes the caller, so the card's count has to add them back.
+    private func updateTotal(from response: TeammateListResponseDTO) {
+        readyTotal = response.total + (response.isReady ? 1 : 0)
     }
 
     func loadIfNeeded() async {
@@ -79,6 +134,7 @@ final class TeammateListViewModel: ObservableObject {
         errorMessage = nil
         needsProfile = false
         isReady.toggle()
+        readyTotal = max(0, readyTotal + (wasReady ? -1 : 1))
 
         do {
             if wasReady {
@@ -91,6 +147,7 @@ final class TeammateListViewModel: ObservableObject {
             }
         } catch {
             isReady = wasReady
+            readyTotal = max(0, readyTotal + (wasReady ? 1 : -1))
             // The server refuses an empty profile with a 409, which maps to `.validation`.
             // That is a prompt to go and fill one in, not a failure to report as one.
             if case .validation(let message, _) = error as? APIError ?? .decoding,
@@ -114,6 +171,7 @@ final class TeammateListViewModel: ObservableObject {
             )
 
             isReady = response.isReady
+            updateTotal(from: response)
             // Pages can shift under a live roster as people join, so anything already held
             // is skipped rather than shown twice.
             let known = Set(teammates.map(\.id))

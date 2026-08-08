@@ -124,7 +124,10 @@ struct HackathonsView: View {
             }
         }
         .sheet(item: $findingTeammatesFor) { hackathon in
-            TeammatesSheet(hackathon: hackathon)
+            TeammatesSheet(hackathon: hackathon) { total in
+                // Keeps the pill on the card in step with the sheet in front of it.
+                viewModel.setReadyCount(total, for: hackathon)
+            }
         }
         .sheet(item: $discussingHackathon) { hackathon in
             HackathonDiscussionSheet(externalId: hackathon.id, title: hackathon.title)

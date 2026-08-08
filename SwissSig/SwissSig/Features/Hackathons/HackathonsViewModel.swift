@@ -152,6 +152,12 @@ final class HackathonsViewModel: ObservableObject {
         readyCounts[hackathon.id] ?? 0
     }
 
+    /// Takes an authoritative count from the roster sheet, which polls while it is open and
+    /// therefore knows better than the batch fetched when the page loaded.
+    func setReadyCount(_ count: Int, for hackathon: Hackathon) {
+        readyCounts[hackathon.id] = count
+    }
+
     /// Whether there is anything left to fetch, so the view can tell "still loading" from
     /// "that's all of them".
     var canLoadMore: Bool { hasMorePages }

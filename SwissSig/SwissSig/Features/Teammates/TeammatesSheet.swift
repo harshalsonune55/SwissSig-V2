@@ -3,10 +3,14 @@ import SwiftUI
 /// Everyone who has said they're ready to team up for one hackathon.
 struct TeammatesSheet: View {
     let hackathon: Hackathon
+    /// Reports the roster size back so the card that opened this sheet can badge the same
+    /// number, rather than the two disagreeing until the page is reloaded.
+    var onReadyCountChange: ((Int) -> Void)?
 
     @EnvironmentObject private var environment: AppEnvironment
     @StateObject private var viewModel = TeammateListViewModel()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var selected: TeammateProfile?
     @State private var editingProfile = false
@@ -41,6 +45,15 @@ struct TeammatesSheet: View {
         .task {
             viewModel.configure(apiClient: environment.apiClient, externalId: hackathon.id)
             await viewModel.loadIfNeeded()
+        }
+        // Cancelled when the sheet closes, and torn down when the app is backgrounded, so
+        // the roster is never polled on behalf of something nobody is looking at.
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await viewModel.watchRoster()
+        }
+        .onChange(of: viewModel.readyTotal) { _, total in
+            onReadyCountChange?(total)
         }
     }
 
