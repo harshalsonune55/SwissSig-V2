@@ -39,15 +39,22 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "${USER}
 # --delete keeps the server from accumulating files this repo no longer has,
 # including the stale .git that used to make it a checkout. .env is excluded so
 # it is neither copied up nor deleted: each host owns its own secrets.
+#
+# Note there is no --exclude for .git. An exclude would also shield it from
+# --delete, which is what left the first deploy still a git checkout. backend/
+# has no .git of its own, so --delete is what removes the server's.
 echo "==> syncing source"
 rsync -az --delete \
   --rsync-path="sudo rsync" \
   --exclude='.env' \
   --exclude='node_modules/' \
   --exclude='dist/' \
-  --exclude='.git/' \
   -e "ssh -i $KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
   backend/ "${USER}@${HOST}:${REMOTE_DIR}/"
+
+# Belt and braces: if a host was previously a checkout, make sure it is not one
+# now. A leftover .git is a loaded gun — `git pull` would revert this deploy.
+"${SSH[@]}" "sudo rm -rf ${REMOTE_DIR}/.git && echo '    server is not a git checkout'"
 
 echo "==> recording deployed commit"
 "${SSH[@]}" "printf '%s\n' '$SHA' '$SUBJECT' '$(date -u +%Y-%m-%dT%H:%M:%SZ)' | sudo tee ${REMOTE_DIR}/DEPLOYED_COMMIT >/dev/null"
