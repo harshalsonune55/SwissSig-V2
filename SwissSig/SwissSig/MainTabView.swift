@@ -69,7 +69,7 @@ struct MainTabView: View {
                 navButton(icon: "trophy.fill", label: "Hackathons", tab: .hackathons)
                 navButton(icon: "newspaper.fill", label: "News", tab: .feed)
                 navButton(icon: "heart.fill", label: "Liked", tab: .liked)
-                navButton(icon: "bell.fill", label: "Alerts", tab: .notifications, badge: notifications.pendingCount)
+                navButton(icon: "bell.fill", label: "Alerts", tab: .notifications, badge: notifications.unreadCount)
                 navButton(icon: "person.fill", label: "Profile", tab: .profile)
             }
             .frame(maxWidth: .infinity)

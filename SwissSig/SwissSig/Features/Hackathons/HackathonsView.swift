@@ -100,15 +100,12 @@ struct HackathonsView: View {
                     catalogue
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) { topBar }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Room lighting drawn from the feature card on screen, pooled around the
             // carousel and falling away to black over the list below it.
             .background(AmbientBackdrop(palette: palette, spread: .aroundTop))
-            .navigationTitle("Hackathons")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { profileButton }
-                ToolbarItem(placement: .topBarTrailing) { brandMark }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HackathonSection.self) { section in
                 sectionList(section)
             }
@@ -137,34 +134,49 @@ struct HackathonsView: View {
 
     // MARK: - Chrome
 
-    private var profileButton: some View {
-        Button { onProfileTapped?() } label: {
-            AvatarImageView(
-                avatar: environment.userDefaultsStore.avatarIndex.map(Avatar.init(index:))
-                    ?? Avatar.forKey(appState.currentUser?.id ?? appState.currentUser?.email),
-                customImage: environment.profileImageStore.image,
-                size: 32
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Your profile")
-    }
+    /// The feed's bar, drawn the same way here.
+    ///
+    /// Not a `toolbar`: on this OS every toolbar item gets its own glass background, which
+    /// put a bubble behind the mark that the feed's hand-rolled bar does not have — and the
+    /// toolbar sizes its content to its own rules, so the logo came out smaller too. The
+    /// avatar, the mark and the wordmark are all the sizes FeedView uses, because the two
+    /// tabs sitting next to each other is the whole point.
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Button { onProfileTapped?() } label: {
+                AvatarImageView(
+                    avatar: environment.userDefaultsStore.avatarIndex.map(Avatar.init(index:))
+                        ?? Avatar.forKey(appState.currentUser?.id ?? appState.currentUser?.email),
+                    customImage: environment.profileImageStore.image,
+                    size: 42
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Your profile")
 
-    /// The same mark and wordmark the feed carries, so the two tabs read as one app.
-    private var brandMark: some View {
-        HStack(spacing: 7) {
-            // The logo artwork ships on an opaque black tile, which reads as a stray square
-            // once the backdrop is lit — clipping to the circle the mark already is hides it.
-            Image("AppLogo")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 24)
-                .clipShape(Circle())
-            Text("SwissSig")
-                .font(.system(size: 17, weight: .bold))
+            Text("Hackathons")
+                .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(AppTheme.textPrimary)
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 8) {
+                // The logo artwork ships on an opaque black tile, which reads as a stray
+                // square once the backdrop is lit — clipping to the circle the mark already
+                // is hides it.
+                Image("AppLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 28, height: 28)
+                    .clipShape(Circle())
+                Text("SwissSig")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(AppTheme.textPrimary)
+            }
         }
-        .accessibilityHidden(true)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 
     // MARK: - Catalogue

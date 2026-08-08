@@ -51,6 +51,9 @@ enum APIEndpoint {
     case unblockUser(userId: String)
     case blockedUsers
     case reportContent
+    case notifications(page: Int, pageSize: Int)
+    case markNotificationsRead
+    case unreadNotificationCount
 
     var path: String {
         switch self {
@@ -114,6 +117,12 @@ enum APIEndpoint {
             return "/api/moderation/blocks/\(userId)"
         case .reportContent:
             return "/api/moderation/reports"
+        case .notifications:
+            return "/api/notifications/"
+        case .markNotificationsRead:
+            return "/api/notifications/read"
+        case .unreadNotificationCount:
+            return "/api/notifications/unread-count"
         }
     }
 
@@ -123,11 +132,12 @@ enum APIEndpoint {
              .addComment, .commentCounts, .saveProfile, .markReady, .readyCounts,
              .sendConnectionRequest, .acceptRequest, .declineRequest,
              .addDiscussionPost, .discussionCounts,
-             .blockUser, .reportContent:
+             .blockUser, .reportContent, .markNotificationsRead:
             return .post
         case .newsFeed, .videoFeed, .likedList, .dislikedList, .currentUser, .comments, .hackathons,
              .myProfile, .profile, .teammates,
-             .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections, .discussion, .blockedUsers:
+             .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections, .discussion, .blockedUsers,
+             .notifications, .unreadNotificationCount:
             return .get
         case .deleteSaved, .deleteAccount, .deleteComment, .unmarkReady,
              .withdrawRequest, .removeConnection, .deleteDiscussionPost, .unblockUser:
@@ -198,6 +208,11 @@ enum APIEndpoint {
         case .incomingRequests(let page, let pageSize),
              .outgoingRequests(let page, let pageSize),
              .connections(let page, let pageSize):
+            return [
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "pageSize", value: String(pageSize)),
+            ]
+        case .notifications(let page, let pageSize):
             return [
                 URLQueryItem(name: "page", value: String(page)),
                 URLQueryItem(name: "pageSize", value: String(pageSize)),

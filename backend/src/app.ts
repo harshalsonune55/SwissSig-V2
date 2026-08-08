@@ -14,6 +14,7 @@ import { teammatesRouter } from "./routes/teammates.routes";
 import { connectionsRouter } from "./routes/connections.routes";
 import { discussionsRouter } from "./routes/discussions.routes";
 import { moderationRouter } from "./routes/moderation.routes";
+import { notificationsRouter } from "./routes/notifications.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 /**
@@ -67,6 +68,7 @@ export function createApp(): Express {
   app.use("/api/connections", connectionsRouter);
   app.use("/api/discussions", discussionsRouter);
   app.use("/api/moderation", moderationRouter);
+  app.use("/api/notifications", notificationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

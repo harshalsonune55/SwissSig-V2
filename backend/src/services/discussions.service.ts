@@ -2,6 +2,8 @@ import { prisma } from "../db/prisma";
 import { ApiError } from "../types";
 import { authorNameFor } from "../utils/displayName";
 import { blockedUserIds } from "./moderation.service";
+import { notifyRoom } from "./notifications.service";
+import { findHackathonById } from "./hackathons/hackathonAggregator";
 
 /** Shorter than a comment: a room reads as a conversation, not a comment section. */
 export const MAX_POST_LENGTH = 500;
@@ -80,12 +82,18 @@ export async function addPost(userId: string, externalId: string, rawBody: strin
     include: { user: { select: { displayName: true, email: true } } },
   });
 
+  const authorName = authorNameFor(row.user);
+
+  // Not awaited into the response: the message is already saved, and the fan-out must not
+  // make posting feel slower or fail if a notification cannot be written.
+  void notifyRoom(externalId, findHackathonById(externalId)?.title ?? null, userId, authorName, body, row.id);
+
   return {
     id: row.id,
     body: row.body,
     createdAt: row.createdAt.toISOString(),
     authorId: row.userId,
-    authorName: authorNameFor(row.user),
+    authorName,
     isMine: true,
   };
 }

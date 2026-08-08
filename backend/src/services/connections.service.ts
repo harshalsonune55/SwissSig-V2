@@ -5,6 +5,7 @@ import { authorNameFor } from "../utils/displayName";
 import { canonicalPair, resolveRequestTransition } from "./connectionState";
 import { ConnectionState, PublicProfileDTO, toPublicProfile } from "./profiles.service";
 import { blockedUserIds, isBlockedBetween } from "./moderation.service";
+import { notify } from "./notifications.service";
 
 export const MAX_MESSAGE_LENGTH = 300;
 
@@ -220,9 +221,13 @@ export async function sendRequest(
         });
         return { status: "created" as const };
 
-      case "create":
-        await tx.connectionRequest.create({ data: { requesterId, recipientId, externalId, message } });
+      case "create": {
+        const created = await tx.connectionRequest.create({
+          data: { requesterId, recipientId, externalId, message },
+        });
+        void notifyRequest(requesterId, recipientId, externalId, message, created.id);
         return { status: "created" as const };
+      }
     }
   });
 }
@@ -261,7 +266,54 @@ export async function acceptRequest(viewerId: string, requestId: string): Promis
       data: { status: "ACCEPTED", respondedAt: new Date() },
     });
 
-    await createConnection(tx, row.requesterId, row.recipientId, row.externalId);
+    const connection = await createConnection(tx, row.requesterId, row.recipientId, row.externalId);
+    // The requester is the one waiting to hear; the accepter already knows.
+    void notifyAccepted(viewerId, row.requesterId, row.externalId, connection.id);
+  });
+}
+
+/** Names and titles for a notification, resolved outside the transaction that caused it. */
+async function notifyRequest(
+  requesterId: string,
+  recipientId: string,
+  externalId: string,
+  message: string | null,
+  requestId: string
+): Promise<void> {
+  const [requester, titles] = await Promise.all([
+    prisma.user.findUnique({ where: { id: requesterId }, select: { displayName: true, email: true } }),
+    hackathonTitles([externalId]),
+  ]);
+  if (!requester) return;
+
+  await notify({
+    userId: recipientId,
+    kind: "CONNECTION_REQUEST",
+    dedupeKey: `request:${requestId}`,
+    actorId: requesterId,
+    externalId,
+    hackathonTitle: titles.get(externalId) ?? null,
+    detail: message,
+    targetId: requestId,
+  });
+}
+
+async function notifyAccepted(
+  accepterId: string,
+  requesterId: string,
+  externalId: string,
+  connectionId: string
+): Promise<void> {
+  const titles = await hackathonTitles([externalId]);
+  await notify({
+    userId: requesterId,
+    kind: "CONNECTION_ACCEPTED",
+    dedupeKey: `accepted:${connectionId}`,
+    actorId: accepterId,
+    externalId,
+    hackathonTitle: titles.get(externalId) ?? null,
+    detail: "You can see each other's contact details now",
+    targetId: connectionId,
   });
 }
 

@@ -1,127 +1,127 @@
 import Foundation
 import Combine
 
-/// One thing that happened involving the reader.
-struct AppNotification: Identifiable, Hashable {
-    enum Kind {
-        case connectionRequest
-        case connectionAccepted
-    }
-
-    let id: String
-    let kind: Kind
-    let person: TeammateProfile
-    let hackathonTitle: String?
-    let happenedAt: Date?
-    /// The request behind a pending invitation, so it can be answered from here.
-    let requestID: String?
-
-    var message: String {
-        switch kind {
-        case .connectionRequest: return "wants to team up"
-        case .connectionAccepted: return "accepted your request"
-        }
-    }
-}
-
 /// The notifications tab, and the badge on the tab bar.
 ///
-/// Derived from connection activity rather than a notifications table. There is no such
-/// table, and inventing one to hold rows that can already be computed from requests and
-/// connections would mean two sources of truth for the same events — and a migration
-/// before the feature has proved what it needs to hold. When there are events that *cannot*
-/// be derived, that is the moment to add one.
+/// Reads a real table now. It previously derived rows from connection requests and
+/// connections, which worked for those two events and could never stretch to a discussion
+/// reply or an approaching deadline — nothing in those tables says "tell this person".
 @MainActor
 final class NotificationsViewModel: ObservableObject {
     @Published private(set) var items: [AppNotification] = []
     @Published private(set) var isLoading = false
+    @Published private(set) var unreadCount = 0
     @Published var errorMessage: String?
 
-    /// What the tab bar badges. Pending requests only — an accepted connection is news,
-    /// not something waiting on the reader.
-    @Published private(set) var pendingCount = 0
+    /// Stops automatic paging after a failure, as every paged list in this app does.
+    @Published private(set) var pagingHalted = false
 
     private var apiClient: APIClient?
-    /// Ids already seen, so a notification stops being "new" once the tab has been opened.
-    private var seen: Set<String> = []
+    private var page = 1
+    private let pageSize = 30
+    private var hasMorePages = true
+    private var busyIDs: Set<String> = []
+
+    var isEmpty: Bool { items.isEmpty && !isLoading && errorMessage == nil }
+    var canLoadMore: Bool { hasMorePages }
+
+    func isBusy(_ item: AppNotification) -> Bool { busyIDs.contains(item.id) }
 
     func configure(apiClient: APIClient) {
         self.apiClient = apiClient
     }
 
-    func isUnread(_ item: AppNotification) -> Bool { !seen.contains(item.id) }
-
-    func markAllRead() {
-        seen.formUnion(items.map(\.id))
-    }
-
-    /// Cheap enough to call whenever the app comes forward. One request, count only.
+    /// One request, count only — cheap enough to call whenever the app comes forward.
     func refreshBadge() async {
         guard let apiClient else { return }
-        let response: PendingCountResponseDTO? = try? await apiClient.send(.pendingRequestCount)
-        pendingCount = response?.pending ?? 0
+        let response: UnreadCountResponseDTO? = try? await apiClient.send(.unreadNotificationCount)
+        unreadCount = response?.unread ?? 0
     }
 
-    func load() async {
-        guard let apiClient, !isLoading else { return }
+    func refresh() async {
+        page = 1
+        hasMorePages = true
+        pagingHalted = false
+        errorMessage = nil
+        items = []
+        await loadNextPage()
+    }
+
+    func loadIfNeeded() async {
+        guard items.isEmpty, !isLoading else { return }
+        await loadNextPage()
+    }
+
+    func loadMore() async {
+        guard !pagingHalted else { return }
+        await loadNextPage()
+    }
+
+    func retryPaging() async {
+        pagingHalted = false
+        await loadNextPage()
+    }
+
+    /// Marks everything read, which is what opening the tab means.
+    ///
+    /// The badge is cleared straight away rather than after the round trip: the reader is
+    /// looking at the list, so a badge still claiming unread items is simply wrong.
+    func markAllRead() async {
+        guard let apiClient, unreadCount > 0 else { return }
+        unreadCount = 0
+        try? await apiClient.sendNoContent(.markNotificationsRead)
+    }
+
+    func accept(_ item: AppNotification) async {
+        await respond(item, endpoint: .acceptRequest(requestId: item.targetId ?? ""))
+    }
+
+    func decline(_ item: AppNotification) async {
+        await respond(item, endpoint: .declineRequest(requestId: item.targetId ?? ""))
+    }
+
+    private func respond(_ item: AppNotification, endpoint: APIEndpoint) async {
+        guard let apiClient, item.targetId != nil, !busyIDs.contains(item.id) else { return }
+
+        busyIDs.insert(item.id)
+        errorMessage = nil
+
+        do {
+            let _: RequestActionResponseDTO = try await apiClient.send(endpoint)
+            // Refetched rather than patched locally: accepting writes a new notification for
+            // the other person and settles this one, and the server is the only thing that
+            // knows the resulting shape of the list.
+            await refresh()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? "Couldn't answer that request."
+        }
+
+        busyIDs.remove(item.id)
+    }
+
+    private func loadNextPage() async {
+        guard let apiClient, hasMorePages, !isLoading else { return }
         isLoading = true
         errorMessage = nil
 
         do {
-            async let inbox: ConnectionRequestListResponseDTO = apiClient.send(
-                .incomingRequests(page: 1, pageSize: 50)
-            )
-            async let made: ConnectionListResponseDTO = apiClient.send(
-                .connections(page: 1, pageSize: 50)
+            let response: NotificationListResponseDTO = try await apiClient.send(
+                .notifications(page: page, pageSize: pageSize)
             )
 
-            let requests = try await inbox.requests
-            let connections = try await made.connections
+            let known = Set(items.map(\.id))
+            let fresh = response.notifications.filter { !known.contains($0.id) }
+            items.append(contentsOf: fresh)
+            unreadCount = response.unread
 
-            let asks = requests.map {
-                AppNotification(
-                    id: "request-\($0.id)",
-                    kind: .connectionRequest,
-                    person: $0.person,
-                    hackathonTitle: $0.hackathonTitle,
-                    happenedAt: $0.sentAt,
-                    requestID: $0.id
-                )
-            }
-
-            let accepts = connections.map {
-                AppNotification(
-                    id: "connection-\($0.id)",
-                    kind: .connectionAccepted,
-                    person: $0.person,
-                    hackathonTitle: $0.hackathonTitle,
-                    happenedAt: $0.madeAt,
-                    requestID: nil
-                )
-            }
-
-            // Newest first, with anything undated last rather than sorted to the top by a
-            // distantPast that would put missing timestamps above real ones.
-            items = (asks + accepts).sorted {
-                ($0.happenedAt ?? .distantPast) > ($1.happenedAt ?? .distantPast)
-            }
-            pendingCount = requests.count
+            page += 1
+            hasMorePages = response.hasMore ?? !response.notifications.isEmpty
+            if fresh.isEmpty && hasMorePages { pagingHalted = true }
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? "Couldn't load your notifications."
+            pagingHalted = true
         }
 
         isLoading = false
-    }
-
-    func accept(_ item: AppNotification) async {
-        guard let apiClient, let requestID = item.requestID else { return }
-        let _: RequestActionResponseDTO? = try? await apiClient.send(.acceptRequest(requestId: requestID))
-        await load()
-    }
-
-    func decline(_ item: AppNotification) async {
-        guard let apiClient, let requestID = item.requestID else { return }
-        let _: RequestActionResponseDTO? = try? await apiClient.send(.declineRequest(requestId: requestID))
-        await load()
     }
 }

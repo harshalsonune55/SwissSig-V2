@@ -8,7 +8,7 @@ struct NotificationsView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if notifications.items.isEmpty && !notifications.isLoading {
+                if notifications.isEmpty {
                     empty
                 } else {
                     list
@@ -20,9 +20,9 @@ struct NotificationsView: View {
         }
         .task {
             notifications.configure(apiClient: environment.apiClient)
-            await notifications.load()
-            // Opening the tab is what clears the badge — there is nothing else to read.
-            notifications.markAllRead()
+            await notifications.refresh()
+            // Opening the tab is what marks things read — there is nothing else to read.
+            await notifications.markAllRead()
         }
     }
 
@@ -45,39 +45,41 @@ struct NotificationsView: View {
             .padding(.bottom, 96)
         }
         .scrollIndicators(.hidden)
-        .refreshable { await notifications.load() }
+        .refreshable { await notifications.refresh() }
     }
 
     private func row(_ item: AppNotification) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            AvatarImageView(avatar: item.person.avatar, customImage: nil, size: 44)
+            AvatarImageView(avatar: item.avatar, customImage: nil, size: 44)
                 .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: item.kind == .connectionRequest ? "person.badge.plus" : "checkmark")
+                    Image(systemName: item.symbol)
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.black)
                         .frame(width: 18, height: 18)
-                        .background(
-                            item.kind == .connectionRequest ? AppTheme.signalLive : AppTheme.signalGood,
-                            in: Circle()
-                        )
+                        .background(tint(for: item), in: Circle())
                         .overlay(Circle().stroke(AppTheme.background, lineWidth: 2))
                 }
 
             VStack(alignment: .leading, spacing: 4) {
-                // One sentence rather than a name label and a separate body, so it reads as
-                // a line of prose the way a notification should.
-                (
-                    Text(item.person.displayName).font(.system(size: 15, weight: .bold))
-                        + Text(" \(item.message)").font(.system(size: 15))
-                )
-                .foregroundStyle(AppTheme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+                Text(item.headline)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let detail = item.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 if let title = item.hackathonTitle, !title.isEmpty {
-                    Text(title)
-                        .font(.system(size: 12))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Image(systemName: "trophy.fill").font(.system(size: 9))
+                        Text(title).font(.system(size: 11)).lineLimit(1)
+                    }
+                    .foregroundStyle(AppTheme.textTertiary)
                 }
 
                 if let when = item.happenedAt {
@@ -86,7 +88,7 @@ struct NotificationsView: View {
                         .foregroundStyle(AppTheme.textTertiary)
                 }
 
-                if item.kind == .connectionRequest {
+                if item.isActionable {
                     HStack(spacing: 8) {
                         Button {
                             Task { await notifications.decline(item) }
@@ -112,13 +114,15 @@ struct NotificationsView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    .disabled(notifications.isBusy(item))
+                    .opacity(notifications.isBusy(item) ? 0.5 : 1)
                     .padding(.top, 2)
                 }
             }
 
             Spacer(minLength: 0)
 
-            if notifications.isUnread(item) {
+            if !item.isRead {
                 Circle()
                     .fill(AppTheme.signalLive)
                     .frame(width: 8, height: 8)
@@ -131,6 +135,16 @@ struct NotificationsView: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 
+    private func tint(for item: AppNotification) -> Color {
+        switch item.category {
+        case .connectionRequest: return AppTheme.signalLive
+        case .connectionAccepted: return AppTheme.signalGood
+        case .discussionReply: return AppTheme.signalGood
+        case .hackathonDeadline: return AppTheme.signalBad
+        case .other: return AppTheme.textTertiary
+        }
+    }
+
     private var empty: some View {
         VStack(spacing: 10) {
             Image(systemName: "bell")
@@ -139,7 +153,7 @@ struct NotificationsView: View {
             Text("Nothing yet")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("Requests to team up and new connections show up here.")
+            Text("Team-up requests, new connections, replies in a discussion and closing deadlines all show up here.")
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
