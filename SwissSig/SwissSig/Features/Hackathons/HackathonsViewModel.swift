@@ -29,12 +29,10 @@ final class HackathonsViewModel: ObservableObject {
     /// correct and completely invisible.
     @Published private var likedIDs: Set<String> = []
     private var page = 1
-    private let pageSize = 20
+    private let pageSize = 40
     private var hasMorePages = true
     private var didLoadInitial = false
 
-    /// How many listings get the large treatment at the top.
-    private let featuredCount = 5
     /// Theme chips shown after the fixed three. Enough to be useful, few enough that the
     /// row still reads as a shortcut rather than a taxonomy.
     private let themeChipCount = 6
@@ -197,16 +195,18 @@ final class HackathonsViewModel: ObservableObject {
             .map { HackathonCategory.theme($0.key) }
         categories = [.all, .online, .inPerson] + topThemes
 
-        let candidates = visible.filter { $0.isOpen && $0.thumbnailURL != nil }
-        // A page with no open, illustrated listing still gets a carousel rather than a
-        // hole where one should be.
-        featured = Array((candidates.isEmpty ? visible : candidates).prefix(featuredCount))
+        // Every illustrated listing gets a turn in the carousel rather than a fixed top
+        // five. The row is lazy, so a long one costs only the cards actually on screen.
+        let candidates = visible.filter { $0.thumbnailURL != nil }
+        // A filter matching nothing illustrated still gets a carousel rather than a hole
+        // where one should be.
+        featured = candidates.isEmpty ? visible : candidates
 
-        let featuredIDs = Set(featured.map(\.id))
-        let rest = visible.filter { !featuredIDs.contains($0.id) }
-
+        // The sections now carry everything, the carousel included. Excluding the featured
+        // listings was right when there were five of them; with the whole catalogue up
+        // there it would leave the sections empty.
         sections = [Hackathon.Timeline.closingSoon, .openNow, .upcoming].compactMap { timeline in
-            let matching = rest.filter { $0.timeline == timeline }
+            let matching = visible.filter { $0.timeline == timeline }
             guard !matching.isEmpty else { return nil }
             return HackathonSection(timeline: timeline, hackathons: matching)
         }

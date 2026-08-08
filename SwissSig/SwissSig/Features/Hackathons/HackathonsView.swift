@@ -34,6 +34,16 @@ struct HackathonsView: View {
     @State private var findingTeammatesFor: Hackathon?
     /// The hackathon whose discussion room is open, if any.
     @State private var discussingHackathon: Hackathon?
+    @Environment(\.scenePhase) private var scenePhase
+    /// The card the timer last moved to, so a reader's own swipe can be told apart from it.
+    @State private var autoAdvancedTo: String?
+    /// When cycling may resume after the reader took over.
+    @State private var pausedUntil: Date?
+
+    /// Long enough to read a card, short enough that the carousel is visibly alive.
+    private let cycleInterval: UInt64 = 6
+    /// How long a deliberate swipe holds the timer off.
+    private let cyclePauseAfterTouch: TimeInterval = 25
 
     /// Rows per column in a section. Three is what fits above the fold under a feature
     /// card, and is what the App Store uses.
@@ -87,6 +97,10 @@ struct HackathonsView: View {
         .task(id: ambientKey) {
             await refreshAmbient()
         }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await cycleFeatured()
+        }
         .task {
             viewModel.configure(
                 apiClient: environment.apiClient,
@@ -129,10 +143,10 @@ struct HackathonsView: View {
                 footer
             }
             .padding(.top, 8)
-            // Breathing room only. The floating tab bar is a `safeAreaInset` on the shell,
-            // so the scroll view is already inset by its height — the deck this replaced
-            // added a further 92pt on top of that and left a gap the size of the bar.
-            .padding(.bottom, 24)
+            // Clears the floating tab bar. I previously assumed the shell's safeAreaInset
+            // was enough and left 24pt here; in practice the bar still covered the last
+            // rows at the bottom of the scroll, so the clearance is explicit.
+            .padding(.bottom, 96)
         }
         .scrollIndicators(.hidden)
         .refreshable { await viewModel.refresh() }
@@ -216,6 +230,7 @@ struct HackathonsView: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $featuredID)
         .scrollIndicators(.hidden)
+        .onChange(of: featuredID) { _, id in noteFeaturedChange(id) }
     }
 
     /// A titled run of listings, three to a column, paging sideways.
@@ -371,6 +386,41 @@ struct HackathonsView: View {
         .background(AmbientBackdrop(palette: palette))
         .navigationTitle(section.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Cycling the carousel
+
+    /// Advances the feature carousel on its own, wrapping at the end.
+    ///
+    /// Yields to the reader rather than fighting them: any change of card the timer did not
+    /// make is taken as a deliberate swipe, and cycling pauses for a while afterwards.
+    /// Without that the carousel would drag itself away mid-read, which is the reason
+    /// auto-advancing carousels are usually a mistake.
+    private func cycleFeatured() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(cycleInterval))
+            if Task.isCancelled { return }
+
+            guard viewModel.featured.count > 1 else { continue }
+            // Held back while a sheet is over the page, or the reader returns to find the
+            // carousel somewhere else entirely.
+            guard findingTeammatesFor == nil, discussingHackathon == nil, !showingLiked else { continue }
+
+            if let pausedUntil, Date() < pausedUntil { continue }
+
+            let current = featuredID ?? viewModel.featured.first?.id
+            guard let index = viewModel.featured.firstIndex(where: { $0.id == current }) else { continue }
+            let next = viewModel.featured[(index + 1) % viewModel.featured.count].id
+
+            autoAdvancedTo = next
+            withAnimation(.easeInOut(duration: 0.5)) { featuredID = next }
+        }
+    }
+
+    /// Distinguishes the reader's swipe from the timer's own advance.
+    private func noteFeaturedChange(_ id: String?) {
+        guard let id, id != autoAdvancedTo else { return }
+        pausedUntil = Date().addingTimeInterval(cyclePauseAfterTouch)
     }
 
     // MARK: - Ambient

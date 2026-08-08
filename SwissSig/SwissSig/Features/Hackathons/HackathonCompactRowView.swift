@@ -106,23 +106,26 @@ struct HackathonCompactRowView: View {
     /// which are short, and the title keeps the full row.
     @ViewBuilder
     private var actions: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             if let onFindTeammates {
                 Button(action: onFindTeammates) {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 4) {
                         Image(systemName: readyCount > 0 ? "person.2.fill" : "person.badge.plus")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                         if readyCount > 0 {
                             Text("\(readyCount)")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .monospacedDigit()
                         }
                     }
-                    .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : AppTheme.textTertiary)
-                    .padding(.horizontal, 7)
-                    .frame(height: 24)
-                    .background(.white.opacity(0.07), in: Capsule())
-                    .contentShape(Capsule())
+                    .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : AppTheme.textSecondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(.white.opacity(0.1), in: Capsule())
+                    // The chip is 30pt so the row stays compact, but the *target* is 44pt.
+                    // At 24 these were, as reported, essentially untappable.
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(
@@ -135,11 +138,12 @@ struct HackathonCompactRowView: View {
             if let onOpenDiscussion {
                 Button(action: onOpenDiscussion) {
                     Image(systemName: "terminal.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .frame(width: 24, height: 24)
-                        .background(.white.opacity(0.07), in: Circle())
-                        .contentShape(Circle())
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .background(.white.opacity(0.1), in: Circle())
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Discussion for \(hackathon.title)")
