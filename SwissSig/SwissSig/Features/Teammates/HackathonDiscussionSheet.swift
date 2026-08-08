@@ -14,6 +14,7 @@ struct HackathonDiscussionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isComposerFocused: Bool
+    @State private var reportingPost: HackathonPost?
 
     private var room: String { TerminalStyle.handle(for: hackathon.title) }
 
@@ -53,6 +54,12 @@ struct HackathonDiscussionSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
+        .sheet(item: $reportingPost) { post in
+            ReportSheet(
+                target: .post(postId: post.id, author: post.authorName),
+                onBlock: { Task { await block(post.authorId) } }
+            )
+        }
         .task {
             viewModel.configure(apiClient: environment.apiClient, externalId: hackathon.id)
             await viewModel.loadIfNeeded()
@@ -207,18 +214,26 @@ struct HackathonDiscussionSheet: View {
                     .font(TerminalStyle.meta)
                     .foregroundStyle(TerminalStyle.dim)
                 Spacer(minLength: 0)
-                if post.isMine {
-                    Menu {
+                Menu {
+                    if post.isMine {
                         Button("Delete", role: .destructive) {
                             Task { await viewModel.delete(post) }
                         }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(TerminalStyle.dim)
-                            .frame(width: 30, height: 20)
-                            .contentShape(Rectangle())
+                    } else {
+                        // Every message somebody else wrote is reportable and its author
+                        // blockable, from the message itself — a report button you have to
+                        // go and find is one nobody uses.
+                        Button("Report message", systemImage: "flag") { reportingPost = post }
+                        Button("Block \(post.authorName)", systemImage: "hand.raised", role: .destructive) {
+                            Task { await block(post.authorId) }
+                        }
                     }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(TerminalStyle.dim)
+                        .frame(width: 30, height: 20)
+                        .contentShape(Rectangle())
                 }
             }
         }
@@ -314,6 +329,16 @@ struct HackathonDiscussionSheet: View {
         .padding(.bottom, 12)
         .background(AppTheme.background)
         .overlay(alignment: .top) { Divider().overlay(AppTheme.border) }
+    }
+
+    /// Blocks a poster and refreshes, so their messages leave the room immediately rather
+    /// than lingering until the next poll.
+    private func block(_ userId: String) async {
+        let _: BlockResponseDTO? = try? await environment.apiClient.send(
+            .blockUser,
+            body: BlockUserRequest(userId: userId)
+        )
+        await viewModel.refresh()
     }
 
     private func timestamp(_ date: Date?) -> String {

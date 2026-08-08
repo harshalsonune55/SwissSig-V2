@@ -3,6 +3,7 @@ import { prisma } from "../db/prisma";
 import { ApiError, HackathonDTO } from "../types";
 import { findHackathonById } from "./hackathons/hackathonAggregator";
 import { assertDiscoverable, ConnectionState, PublicProfileDTO, toPublicProfile } from "./profiles.service";
+import { blockedUserIds } from "./moderation.service";
 
 export const MAX_NOTE_LENGTH = 160;
 
@@ -85,9 +86,12 @@ export async function listTeammates(
   pageSize: number,
   resolveStates: (userIds: string[]) => Promise<Map<string, ConnectionState>>
 ): Promise<{ teammates: TeammateDTO[]; total: number }> {
+  // Blocked in either direction: each disappears from the other's roster.
+  const hidden = await blockedUserIds(viewerId);
+
   const where = {
     externalId,
-    userId: { not: viewerId },
+    userId: { notIn: [viewerId, ...hidden] },
     // Someone who cleared their profile after joining should drop off the roster rather
     // than sit there as a blank card.
     user: { profile: { isNot: null } },

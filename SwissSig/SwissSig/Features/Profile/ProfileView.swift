@@ -31,6 +31,7 @@ struct ProfileView: View {
                     header
                     teammateProfileLink
                     connectionsLink
+                    blockedAccountsLink
                     rankCard
                     activityCard
                     statsCard
@@ -184,6 +185,31 @@ struct ProfileView: View {
             let response: PendingCountResponseDTO? = try? await environment.apiClient.send(.pendingRequestCount)
             pendingRequests = response?.pending ?? 0
         }
+    }
+
+    private var blockedAccountsLink: some View {
+        NavigationLink {
+            BlockedAccountsView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "hand.raised.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .frame(width: 22)
+                Text("Blocked accounts")
+                    .font(.system(size: 15))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
     }
 
     private var rankCard: some View {

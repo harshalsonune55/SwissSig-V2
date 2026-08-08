@@ -1,6 +1,7 @@
 import { prisma } from "../db/prisma";
 import { ApiError } from "../types";
 import { authorNameFor } from "../utils/displayName";
+import { blockedUserIds } from "./moderation.service";
 
 /** Shorter than a comment: a room reads as a conversation, not a comment section. */
 export const MAX_POST_LENGTH = 500;
@@ -32,7 +33,13 @@ export async function listPosts(
   page: number,
   pageSize: number
 ): Promise<{ posts: HackathonPostDTO[]; total: number }> {
-  const where = { externalId, hiddenAt: null };
+  // Hidden posts are filtered for everyone; blocked authors only for this viewer.
+  const hidden = await blockedUserIds(viewerId);
+  const where = {
+    externalId,
+    hiddenAt: null,
+    ...(hidden.size > 0 ? { userId: { notIn: [...hidden] } } : {}),
+  };
 
   const [rows, total] = await Promise.all([
     prisma.hackathonPost.findMany({

@@ -47,6 +47,10 @@ enum APIEndpoint {
     case addDiscussionPost(externalId: String)
     case deleteDiscussionPost(postId: String)
     case discussionCounts
+    case blockUser
+    case unblockUser(userId: String)
+    case blockedUsers
+    case reportContent
 
     var path: String {
         switch self {
@@ -104,6 +108,12 @@ enum APIEndpoint {
             return "/api/discussions/id/\(postId)"
         case .discussionCounts:
             return "/api/discussions/counts"
+        case .blockUser, .blockedUsers:
+            return "/api/moderation/blocks"
+        case .unblockUser(let userId):
+            return "/api/moderation/blocks/\(userId)"
+        case .reportContent:
+            return "/api/moderation/reports"
         }
     }
 
@@ -112,14 +122,15 @@ enum APIEndpoint {
         case .signup, .login, .appleSignIn, .googleSignIn, .likeArticle, .dislikeArticle,
              .addComment, .commentCounts, .saveProfile, .markReady, .readyCounts,
              .sendConnectionRequest, .acceptRequest, .declineRequest,
-             .addDiscussionPost, .discussionCounts:
+             .addDiscussionPost, .discussionCounts,
+             .blockUser, .reportContent:
             return .post
         case .newsFeed, .videoFeed, .likedList, .dislikedList, .currentUser, .comments, .hackathons,
              .myProfile, .profile, .teammates,
-             .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections, .discussion:
+             .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections, .discussion, .blockedUsers:
             return .get
         case .deleteSaved, .deleteAccount, .deleteComment, .unmarkReady,
-             .withdrawRequest, .removeConnection, .deleteDiscussionPost:
+             .withdrawRequest, .removeConnection, .deleteDiscussionPost, .unblockUser:
             return .delete
         }
     }

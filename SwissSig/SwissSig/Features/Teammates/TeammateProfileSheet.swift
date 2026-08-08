@@ -13,6 +13,11 @@ struct TeammateProfileSheet: View {
     @State private var isSending = false
     @State private var sendError: String?
     @State private var justRequested = false
+    @State private var reporting = false
+    @State private var blockError: String?
+    /// Set once blocked, so the sheet can close itself rather than sit on a profile the
+    /// server will no longer serve.
+    @State private var didBlock = false
 
     /// The freshly fetched copy when it arrives, the roster's copy until then, so the sheet
     /// has something to draw immediately.
@@ -44,11 +49,32 @@ struct TeammateProfileSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Report profile", systemImage: "flag") { reporting = true }
+                        Button("Block \(shown.displayName)", systemImage: "hand.raised", role: .destructive) {
+                            Task { await block() }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
+                    .accessibilityLabel("More options")
+                }
             }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $reporting) {
+            ReportSheet(
+                target: .profile(userId: person.id, name: shown.displayName),
+                onBlock: { Task { await block() } }
+            )
+        }
+        .onChange(of: didBlock) { _, blocked in
+            if blocked { dismiss() }
+        }
         .task {
             // Re-fetched rather than trusted from the roster: the roster row was rendered
             // from a page that may be minutes old, and contact visibility must be decided
@@ -260,8 +286,8 @@ struct TeammateProfileSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if let sendError {
-                Text(sendError)
+            if let message = sendError ?? blockError {
+                Text(message)
                     .font(.footnote)
                     .foregroundStyle(AppTheme.signalBad)
                     .multilineTextAlignment(.center)
@@ -305,6 +331,20 @@ struct TeammateProfileSheet: View {
         }
 
         isSending = false
+    }
+
+    /// Blocking closes the sheet, because the profile behind it stops being readable the
+    /// moment the block lands — the server 404s it, exactly as it does for a stranger.
+    private func block() async {
+        do {
+            let _: BlockResponseDTO = try await environment.apiClient.send(
+                .blockUser,
+                body: BlockUserRequest(userId: person.id)
+            )
+            didBlock = true
+        } catch {
+            blockError = (error as? APIError)?.errorDescription ?? "Couldn't block them."
+        }
     }
 
     private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {

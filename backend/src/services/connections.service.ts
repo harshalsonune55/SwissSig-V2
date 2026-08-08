@@ -4,6 +4,7 @@ import { ApiError } from "../types";
 import { authorNameFor } from "../utils/displayName";
 import { canonicalPair, resolveRequestTransition } from "./connectionState";
 import { ConnectionState, PublicProfileDTO, toPublicProfile } from "./profiles.service";
+import { blockedUserIds, isBlockedBetween } from "./moderation.service";
 
 export const MAX_MESSAGE_LENGTH = 300;
 
@@ -151,11 +152,12 @@ export async function sendRequest(
     throw new ApiError(400, "VALIDATION_ERROR", `A message can't be longer than ${MAX_MESSAGE_LENGTH} characters.`);
   }
 
-  const recipientProfile = await prisma.userProfile.findUnique({
-    where: { userId: recipientId },
-    select: { id: true },
-  });
-  if (!recipientProfile) {
+  const [recipientProfile, blocked] = await Promise.all([
+    prisma.userProfile.findUnique({ where: { userId: recipientId }, select: { id: true } }),
+    isBlockedBetween(requesterId, recipientId),
+  ]);
+  // Same 404 either way: a blocked person learns nothing about whether the account exists.
+  if (!recipientProfile || blocked) {
     throw new ApiError(404, "NOT_FOUND", "That profile isn't available.");
   }
 
@@ -295,11 +297,15 @@ export async function listRequests(
   page: number,
   pageSize: number
 ): Promise<{ requests: ConnectionRequestDTO[]; total: number }> {
+  // A blocked person's request must not sit in the inbox, nor theirs show as pending.
+  const hidden = await blockedUserIds(viewerId);
+  const notHidden = hidden.size > 0 ? { notIn: [...hidden] } : undefined;
+
   const where: Prisma.ConnectionRequestWhereInput =
     direction === "incoming"
-      ? { recipientId: viewerId, status: "PENDING" }
+      ? { recipientId: viewerId, status: "PENDING", requesterId: notHidden }
       : // Declined requests never cross the wire to the person who sent them.
-        { requesterId: viewerId, status: { in: ["PENDING", "ACCEPTED"] } };
+        { requesterId: viewerId, status: { in: ["PENDING", "ACCEPTED"] }, recipientId: notHidden };
 
   const [rows, total] = await Promise.all([
     prisma.connectionRequest.findMany({
@@ -347,7 +353,19 @@ export async function listConnections(
   page: number,
   pageSize: number
 ): Promise<{ connections: ConnectionDTO[]; total: number }> {
-  const where = { OR: [{ userAId: viewerId }, { userBId: viewerId }] };
+  // Blocking tears the connection down, so this is belt and braces — but a connection
+  // surviving a block would expose contact details, which is the one thing that must not
+  // happen quietly.
+  const hidden = await blockedUserIds(viewerId);
+  const where: Prisma.ConnectionWhereInput =
+    hidden.size > 0
+      ? {
+          OR: [
+            { userAId: viewerId, userBId: { notIn: [...hidden] } },
+            { userBId: viewerId, userAId: { notIn: [...hidden] } },
+          ],
+        }
+      : { OR: [{ userAId: viewerId }, { userBId: viewerId }] };
 
   const [rows, total] = await Promise.all([
     prisma.connection.findMany({
@@ -424,7 +442,15 @@ export async function removeConnection(viewerId: string, connectionId: string): 
 
 /** How many requests are waiting for an answer, for the tab badge. */
 export async function countIncoming(viewerId: string): Promise<number> {
-  return prisma.connectionRequest.count({ where: { recipientId: viewerId, status: "PENDING" } });
+  const hidden = await blockedUserIds(viewerId);
+  return prisma.connectionRequest.count({
+    where: {
+      recipientId: viewerId,
+      status: "PENDING",
+      // Or the badge would advertise a request the inbox refuses to show.
+      ...(hidden.size > 0 ? { requesterId: { notIn: [...hidden] } } : {}),
+    },
+  });
 }
 
 /**

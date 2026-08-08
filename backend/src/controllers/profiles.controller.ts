@@ -2,6 +2,8 @@ import { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import * as profilesService from "../services/profiles.service";
 import * as connectionsService from "../services/connections.service";
+import * as moderationService from "../services/moderation.service";
+import { ApiError } from "../types";
 
 /**
  * Field caps are deliberately tight. A roster card has to be scannable, and every one of
@@ -52,6 +54,12 @@ export async function getProfileHandler(req: Request, res: Response, next: NextF
       const profile = await profilesService.getMyProfile(viewerId);
       res.status(200).json({ profile });
       return;
+    }
+
+    // A block hides each from the other, and the 404 is the same one an unknown profile
+    // gets — never confirm to a blocked person that the account is still there.
+    if (await moderationService.isBlockedBetween(viewerId, targetUserId)) {
+      throw new ApiError(404, "NOT_FOUND", "That profile isn't available.");
     }
 
     // Connections are per-hackathon, so contact visibility is too. Without a hackathon in

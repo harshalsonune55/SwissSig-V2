@@ -45,6 +45,63 @@ model User {
   connectionsAsA   Connection[]        @relation("ConnectionsAsA")
   connectionsAsB   Connection[]        @relation("ConnectionsAsB")
   hackathonPosts   HackathonPost[]
+  blocksMade       UserBlock[]     @relation("BlocksMade")
+  blocksReceived   UserBlock[]     @relation("BlocksReceived")
+  reportsFiled     ContentReport[] @relation("ReportsFiled")
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  INAPPROPRIATE
+  IMPERSONATION
+  OTHER
+}
+
+enum ReportTargetType {
+  PROFILE
+  POST
+}
+
+/// One person's decision not to see another.
+///
+/// Directed: blocking is not mutual, and the person blocked is never told. Enforced on
+/// every read in both directions, so a block hides each from the other.
+model UserBlock {
+  id        String   @id @default(uuid())
+  blockerId String
+  blocker   User     @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  /// Blocking twice is not an error. The blockerId prefix also serves "who have I blocked",
+  /// which both the settings screen and every read need.
+  @@unique([blockerId, blockedId])
+  /// The reverse check — has this person blocked me — which the profile fetch needs.
+  @@index([blockedId])
+}
+
+model ContentReport {
+  id         String @id @default(uuid())
+  reporterId String
+  reporter   User   @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  targetType ReportTargetType
+  /// UserProfile.userId for PROFILE, HackathonPost.id for POST. Not a foreign key because
+  /// one column cannot reference two tables.
+  targetId String
+  reason   ReportReason
+  detail   String?
+
+  createdAt DateTime @default(now())
+
+  /// Makes reporting idempotent per person per thing — and, more usefully, makes the
+  /// auto-hide threshold count *distinct reporters* by construction rather than by a
+  /// DISTINCT clause someone could later forget.
+  @@unique([reporterId, targetType, targetId])
+  /// Triage, and the count behind the auto-hide.
+  @@index([targetType, targetId, createdAt])
 }
 
 /// A message in a hackathon's shared discussion room.
