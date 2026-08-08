@@ -69,6 +69,14 @@ echo "==> verifying .env survived"
 echo "==> rebuilding"
 "${SSH[@]}" "cd ${REMOTE_DIR} && sudo docker compose -f docker-compose.prod.yml up -d --build 2>&1 | tail -6"
 
+# Installed by the deploy rather than by hand, so a rebuilt host cannot end up
+# running without backups, and the schedule lives in version control.
+echo "==> installing nightly backup cron"
+"${SSH[@]}" "sudo chmod +x ${REMOTE_DIR}/ops/backup-db.sh && \
+  printf '%s\n' '15 3 * * * root ${REMOTE_DIR}/ops/backup-db.sh >> /var/log/swisssig-backup.log 2>&1' \
+  | sudo tee /etc/cron.d/swisssig-backup >/dev/null && \
+  sudo chmod 644 /etc/cron.d/swisssig-backup && echo '    03:15 UTC daily -> /var/backups/swisssig'"
+
 echo "==> build cache prune (this box has a small root volume)"
 "${SSH[@]}" "sudo docker builder prune -af 2>&1 | tail -1; df -h / | tail -1"
 
