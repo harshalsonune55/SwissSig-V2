@@ -8,7 +8,8 @@ struct AppNotification: Codable, Identifiable, Hashable {
     let actorName: String?
     let actorAvatarIndex: Int?
     let externalId: String?
-    let hackathonTitle: String?
+    /// The hackathon or the story this concerns.
+    let subjectTitle: String?
     let detail: String?
     let targetId: String?
     /// "ACCEPTED" or "DECLINED" once the reader has answered. Nil while it still asks.
@@ -28,6 +29,8 @@ struct AppNotification: Codable, Identifiable, Hashable {
         case discussionReply = "DISCUSSION_REPLY"
         case discussionReplyToYou = "DISCUSSION_REPLY_TO_YOU"
         case hackathonDeadline = "HACKATHON_DEADLINE"
+        case commentLike = "COMMENT_LIKE"
+        case commentReply = "COMMENT_REPLY"
         case other
     }
 
@@ -46,6 +49,8 @@ struct AppNotification: Codable, Identifiable, Hashable {
         case .discussionReply: return "New messages"
         case .discussionReplyToYou: return "\(actorName ?? "Someone") replied to you"
         case .hackathonDeadline: return "Closing soon"
+        case .commentLike: return "\(actorName ?? "Someone") liked your comment"
+        case .commentReply: return "\(actorName ?? "Someone") replied to your comment"
         case .other: return actorName ?? "Something happened"
         }
     }
@@ -57,6 +62,8 @@ struct AppNotification: Codable, Identifiable, Hashable {
         case .discussionReply: return "terminal.fill"
         case .discussionReplyToYou: return "arrowshape.turn.up.left.fill"
         case .hackathonDeadline: return "clock.fill"
+        case .commentLike: return "heart.fill"
+        case .commentReply: return "bubble.left.fill"
         case .other: return "bell.fill"
         }
     }
@@ -71,6 +78,27 @@ struct AppNotification: Codable, Identifiable, Hashable {
         case "DECLINED": return "You declined"
         default: return nil
         }
+    }
+
+    /// Which half of the notifications tab this belongs in.
+    ///
+    /// Derived from the kind rather than stored. The split is a presentation choice, and a
+    /// column would have to be kept in step with it every time a kind is added.
+    var section: Section {
+        switch category {
+        case .commentLike, .commentReply: return .news
+        default: return .hackathons
+        }
+    }
+
+    enum Section: String, CaseIterable {
+        case hackathons = "Hackathons"
+        case news = "News"
+    }
+
+    /// Whether tapping this should open the story's comment thread.
+    var opensComments: Bool {
+        (category == .commentLike || category == .commentReply) && externalId != nil
     }
 
     /// Whether tapping this should open the hackathon's discussion room.

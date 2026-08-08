@@ -24,6 +24,8 @@ enum APIEndpoint {
     case addComment(externalId: String)
     case deleteComment(commentId: String)
     case commentCounts
+    case likeComment(commentId: String)
+    case unlikeComment(commentId: String)
     case hackathons(page: Int, pageSize: Int)
     case myProfile
     case saveProfile
@@ -75,6 +77,8 @@ enum APIEndpoint {
             return "/api/comments/\(externalId)"
         case .deleteComment(let commentId):
             return "/api/comments/id/\(commentId)"
+        case .likeComment(let commentId), .unlikeComment(let commentId):
+            return "/api/comments/id/\(commentId)/like"
         case .commentCounts:
             return "/api/comments/counts"
         case .hackathons:
@@ -129,7 +133,7 @@ enum APIEndpoint {
     var method: HTTPMethod {
         switch self {
         case .signup, .login, .appleSignIn, .googleSignIn, .likeArticle, .dislikeArticle,
-             .addComment, .commentCounts, .saveProfile, .markReady, .readyCounts,
+             .addComment, .commentCounts, .likeComment, .saveProfile, .markReady, .readyCounts,
              .sendConnectionRequest, .acceptRequest, .declineRequest,
              .addDiscussionPost, .discussionCounts,
              .blockUser, .reportContent, .markNotificationsRead:
@@ -139,7 +143,7 @@ enum APIEndpoint {
              .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections, .discussion, .blockedUsers,
              .notifications, .unreadNotificationCount:
             return .get
-        case .deleteSaved, .deleteAccount, .deleteComment, .unmarkReady,
+        case .deleteSaved, .deleteAccount, .deleteComment, .unlikeComment, .unmarkReady,
              .withdrawRequest, .removeConnection, .deleteDiscussionPost, .unblockUser:
             return .delete
         }

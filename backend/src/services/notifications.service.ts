@@ -10,7 +10,9 @@ export interface NotificationDTO {
   actorName: string | null;
   actorAvatarIndex: number | null;
   externalId: string | null;
-  hackathonTitle: string | null;
+  /// The hackathon or the story this concerns. Stored as `hackathonTitle` because that
+  /// is all it ever held; the column is left alone rather than renamed under live data.
+  subjectTitle: string | null;
   detail: string | null;
   targetId: string | null;
   resolution: string | null;
@@ -194,7 +196,7 @@ export async function listNotifications(
       actorName: row.actor ? authorNameFor(row.actor) : null,
       actorAvatarIndex: row.actor?.profile?.avatarIndex ?? null,
       externalId: row.externalId,
-      hackathonTitle: row.hackathonTitle,
+      subjectTitle: row.hackathonTitle,
       detail: row.detail,
       targetId: row.targetId,
       resolution: row.resolution,

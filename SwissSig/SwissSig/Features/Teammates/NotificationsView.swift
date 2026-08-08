@@ -8,6 +8,16 @@ struct NotificationsView: View {
     /// The room a notification asked to open, carried as its own type so `sheet(item:)`
     /// has something identifiable to key on.
     @State private var openingRoom: Room?
+    @State private var openingThread: Thread?
+    @State private var section: AppNotification.Section = .hackathons
+
+    /// A story's comment thread, opened from a news notification.
+    private struct Thread: Identifiable, Hashable {
+        let externalId: String
+        let subject: String
+        let commentId: String?
+        var id: String { externalId + (commentId ?? "") }
+    }
 
     private struct Room: Identifiable, Hashable {
         let externalId: String
@@ -18,8 +28,20 @@ struct NotificationsView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if notifications.isEmpty {
+            VStack(spacing: 0) {
+                Picker("", selection: $section) {
+                    ForEach(AppNotification.Section.allCases, id: \.self) { value in
+                        let count = unreadCount(in: value)
+                        Text(count > 0 ? "\(value.rawValue) (\(count))" : value.rawValue).tag(value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+
+                Divider().overlay(AppTheme.border)
+
+                if shown.isEmpty && !notifications.isLoading {
                     empty
                 } else {
                     list
@@ -28,6 +50,13 @@ struct NotificationsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AppTheme.background)
             .navigationTitle("Notifications")
+        }
+        .sheet(item: $openingThread) { thread in
+            CommentsSheet(
+                externalId: thread.externalId,
+                subject: thread.subject,
+                jumpToCommentId: thread.commentId
+            )
         }
         .sheet(item: $openingRoom) { room in
             HackathonDiscussionSheet(
@@ -54,12 +83,23 @@ struct NotificationsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                ForEach(notifications.items) { item in
-                    if item.opensDiscussion, let externalId = item.externalId {
+                ForEach(shown) { item in
+                    if item.opensComments, let externalId = item.externalId {
+                        Button {
+                            openingThread = Thread(
+                                externalId: externalId,
+                                subject: item.subjectTitle ?? "Story",
+                                commentId: item.targetId
+                            )
+                        } label: {
+                            row(item)
+                        }
+                        .buttonStyle(.plain)
+                    } else if item.opensDiscussion, let externalId = item.externalId {
                         Button {
                             openingRoom = Room(
                                 externalId: externalId,
-                                title: item.hackathonTitle ?? "Discussion",
+                                title: item.subjectTitle ?? "Discussion",
                                 postId: item.targetId
                             )
                         } label: {
@@ -105,9 +145,10 @@ struct NotificationsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if let title = item.hackathonTitle, !title.isEmpty {
+                if let title = item.subjectTitle, !title.isEmpty {
                     HStack(spacing: 4) {
-                        Image(systemName: "trophy.fill").font(.system(size: 9))
+                        Image(systemName: item.section == .news ? "newspaper.fill" : "trophy.fill")
+                            .font(.system(size: 9))
                         Text(title).font(.system(size: 11)).lineLimit(1)
                     }
                     .foregroundStyle(AppTheme.textTertiary)
@@ -164,7 +205,7 @@ struct NotificationsView: View {
 
             Spacer(minLength: 0)
 
-            if item.opensDiscussion {
+            if item.opensDiscussion || item.opensComments {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.textTertiary)
@@ -191,8 +232,19 @@ struct NotificationsView: View {
         case .discussionReply: return AppTheme.signalGood
         case .discussionReplyToYou: return AppTheme.signalLive
         case .hackathonDeadline: return AppTheme.signalBad
+        case .commentLike: return AppTheme.signalBad
+        case .commentReply: return AppTheme.signalLive
         case .other: return AppTheme.textTertiary
         }
+    }
+
+    /// The notifications for the section on screen.
+    private var shown: [AppNotification] {
+        notifications.items.filter { $0.section == section }
+    }
+
+    private func unreadCount(in section: AppNotification.Section) -> Int {
+        notifications.items.filter { $0.section == section && !$0.isRead }.count
     }
 
     private var empty: some View {
@@ -200,10 +252,12 @@ struct NotificationsView: View {
             Image(systemName: "bell")
                 .font(.system(size: 40))
                 .foregroundStyle(AppTheme.textTertiary)
-            Text("Nothing yet")
+            Text(section == .news ? "Nothing on your comments yet" : "Nothing yet")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("Team-up requests, new connections, replies in a discussion and closing deadlines all show up here.")
+            Text(section == .news
+                 ? "Likes and replies on the comments you leave will show up here."
+                 : "Team-up requests, new connections, replies in a discussion and closing deadlines all show up here.")
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)

@@ -37,6 +37,7 @@ model User {
   identities    AuthIdentity[]
   savedArticles SavedArticle[]
   comments      Comment[]
+  commentLikes  CommentLike[]
   profile       UserProfile?
   availability  HackathonAvailability[]
 
@@ -61,6 +62,10 @@ enum NotificationKind {
   /// is addressed at you, and burying it in a per-day room digest would lose that.
   DISCUSSION_REPLY_TO_YOU
   HACKATHON_DEADLINE
+  /// Somebody liked a comment you left on a story or a clip.
+  COMMENT_LIKE
+  /// Somebody answered a comment you left.
+  COMMENT_REPLY
 }
 
 /// Something that happened which the reader should know about.
@@ -373,9 +378,32 @@ model Comment {
   body       String
   createdAt  DateTime @default(now())
 
+  /// The comment this one answers, quoted at write time so it survives that comment being
+  /// deleted — the same shape, and the same reasoning, as HackathonPost.
+  replyToId         String?
+  replyToAuthorName String?
+  replyToExcerpt    String?
+
+  likes CommentLike[]
+
   /// Reading a thread is the hot path: newest first for one story.
   @@index([externalId, createdAt])
   @@index([userId])
+}
+
+/// One person liking one comment.
+model CommentLike {
+  id        String   @id @default(uuid())
+  commentId String
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  /// Liking twice is the same as liking once, which makes the write an upsert with no race.
+  @@unique([commentId, userId])
+  /// Counting a thread's likes in one grouped read.
+  @@index([commentId])
 }
 
 model SavedArticle {

@@ -5,6 +5,14 @@ import { ApiError } from "../types";
 
 export const addCommentSchema = z.object({
   body: z.string().min(1).max(commentsService.MAX_COMMENT_LENGTH),
+  replyToId: z.string().min(1).nullish(),
+  /// Sent by the client so a notification can name the story. The server has no articles
+  /// table to look it up in — stories live in publishers' feeds, not here.
+  subjectTitle: z.string().trim().max(200).nullish(),
+});
+
+export const likeCommentSchema = z.object({
+  subjectTitle: z.string().trim().max(200).nullish(),
 });
 
 export const commentCountsSchema = z.object({
@@ -48,8 +56,14 @@ export async function listCommentsHandler(req: Request, res: Response, next: Nex
 
 export async function addCommentHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { body } = req.body as z.infer<typeof addCommentSchema>;
-    const comment = await commentsService.addComment(req.userId as string, req.params.externalId, body);
+    const { body, replyToId, subjectTitle } = req.body as z.infer<typeof addCommentSchema>;
+    const comment = await commentsService.addComment(
+      req.userId as string,
+      req.params.externalId,
+      body,
+      replyToId ?? null,
+      subjectTitle ?? null
+    );
     res.status(201).json({ comment });
   } catch (err) {
     next(err);
@@ -70,6 +84,28 @@ export async function commentCountsHandler(req: Request, res: Response, next: Ne
   try {
     const { externalIds } = req.body as z.infer<typeof commentCountsSchema>;
     res.status(200).json({ counts: await commentsService.countComments(externalIds) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function likeCommentHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await commentsService.likeComment(
+      req.userId as string,
+      req.params.commentId,
+      req.body?.subjectTitle ?? null
+    );
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function unlikeCommentHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await commentsService.unlikeComment(req.userId as string, req.params.commentId);
+    res.status(200).json(result);
   } catch (err) {
     next(err);
   }

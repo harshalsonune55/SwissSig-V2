@@ -9,11 +9,14 @@ struct CommentsSheet: View {
     let externalId: String
     /// Shown above the thread so the reader can see what they are commenting on.
     let subject: String
+    /// A comment to scroll to on opening, for arriving from a notification about it.
+    var jumpToCommentId: String?
 
     @EnvironmentObject private var environment: AppEnvironment
     @StateObject private var viewModel = CommentsViewModel()
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isComposerFocused: Bool
+    @State private var highlighted: String?
 
     var body: some View {
         NavigationStack {
@@ -39,7 +42,7 @@ struct CommentsSheet: View {
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
         .task {
-            viewModel.configure(apiClient: environment.apiClient, externalId: externalId)
+            viewModel.configure(apiClient: environment.apiClient, externalId: externalId, subject: subject)
             await viewModel.loadIfNeeded()
         }
     }
@@ -60,11 +63,22 @@ struct CommentsSheet: View {
         if viewModel.isEmpty {
             emptyState
         } else {
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(viewModel.comments) { comment in
-                        row(for: comment)
-                            .task { await viewModel.loadMoreIfNeeded(current: comment) }
+                        SwipeToReply {
+                            viewModel.replyingTo = comment
+                            isComposerFocused = true
+                        } content: {
+                            row(for: comment)
+                        }
+                        .id(comment.id)
+                        .background(
+                            highlighted == comment.id ? AppTheme.signalLive.opacity(0.12) : .clear
+                        )
+                        .animation(.easeInOut(duration: 0.25), value: highlighted)
+                        .task { await viewModel.loadMoreIfNeeded(current: comment) }
 
                         Divider()
                             .overlay(AppTheme.border)
@@ -80,6 +94,17 @@ struct CommentsSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .task(id: viewModel.comments.count) {
+                guard let jumpToCommentId, highlighted == nil,
+                      viewModel.comments.contains(where: { $0.id == jumpToCommentId }) else { return }
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    proxy.scrollTo(jumpToCommentId, anchor: .center)
+                }
+                highlighted = jumpToCommentId
+                try? await Task.sleep(for: .milliseconds(1800))
+                highlighted = nil
+            }
+            }
         }
     }
 
@@ -111,11 +136,66 @@ struct CommentsSheet: View {
                 }
             }
 
+            if let quoted = comment.replyToExcerpt {
+                HStack(spacing: 6) {
+                    Rectangle()
+                        .fill(AppTheme.signalLive.opacity(0.6))
+                        .frame(width: 2)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(comment.replyToAuthorName ?? "someone")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AppTheme.signalLive.opacity(0.9))
+                        Text(quoted)
+                            .font(.system(size: 12))
+                            .foregroundStyle(AppTheme.textTertiary)
+                            .lineLimit(2)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Replying to \(comment.replyToAuthorName ?? "someone"): \(quoted)")
+            }
+
             Text(comment.body)
                 .font(.system(size: 15))
                 .foregroundStyle(AppTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 14) {
+                Button {
+                    Task { await viewModel.toggleLike(comment) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: comment.isLiked ? "heart.fill" : "heart")
+                            .font(.system(size: 13, weight: .semibold))
+                        if comment.likeCount > 0 {
+                            Text("\(comment.likeCount)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .monospacedDigit()
+                        }
+                    }
+                    .foregroundStyle(comment.isLiked ? AppTheme.signalBad : AppTheme.textTertiary)
+                    // 30pt of glyph, 44pt of target.
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(comment.isLiked ? "Unlike" : "Like")
+
+                Button {
+                    viewModel.replyingTo = comment
+                    isComposerFocused = true
+                } label: {
+                    Text("Reply")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppTheme.textTertiary)
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
@@ -146,6 +226,35 @@ struct CommentsSheet: View {
                     .font(.footnote)
                     .foregroundStyle(AppTheme.signalBad)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let target = viewModel.replyingTo {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.signalLive)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Replying to \(target.authorName)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AppTheme.signalLive)
+                        Text(target.body)
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppTheme.textTertiary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button { viewModel.replyingTo = nil } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AppTheme.textTertiary)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel reply")
+                }
+                .padding(.leading, 10)
+                .background(AppTheme.signalLive.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
             }
 
             HStack(alignment: .bottom, spacing: 10) {
