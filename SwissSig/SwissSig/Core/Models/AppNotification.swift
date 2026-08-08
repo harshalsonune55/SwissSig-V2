@@ -11,6 +11,8 @@ struct AppNotification: Codable, Identifiable, Hashable {
     let hackathonTitle: String?
     let detail: String?
     let targetId: String?
+    /// "ACCEPTED" or "DECLINED" once the reader has answered. Nil while it still asks.
+    let resolution: String?
     let isRead: Bool
     let createdAt: String
 
@@ -59,6 +61,20 @@ struct AppNotification: Codable, Identifiable, Hashable {
         }
     }
 
-    /// Only a pending request is waiting on the reader to do something.
-    var isActionable: Bool { category == .connectionRequest }
+    /// Only an *unanswered* request is waiting on the reader.
+    var isActionable: Bool { category == .connectionRequest && resolution == nil }
+
+    /// What the reader did, once they have done it.
+    var outcome: String? {
+        switch resolution {
+        case "ACCEPTED": return "You accepted"
+        case "DECLINED": return "You declined"
+        default: return nil
+        }
+    }
+
+    /// Whether tapping this should open the hackathon's discussion room.
+    var opensDiscussion: Bool {
+        (category == .discussionReply || category == .discussionReplyToYou) && externalId != nil
+    }
 }

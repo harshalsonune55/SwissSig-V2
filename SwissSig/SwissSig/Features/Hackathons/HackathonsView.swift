@@ -114,7 +114,7 @@ struct HackathonsView: View {
             TeammatesSheet(hackathon: hackathon)
         }
         .sheet(item: $discussingHackathon) { hackathon in
-            HackathonDiscussionSheet(hackathon: hackathon)
+            HackathonDiscussionSheet(externalId: hackathon.id, title: hackathon.title)
         }
         .task(id: ambientKey) {
             await refreshAmbient()

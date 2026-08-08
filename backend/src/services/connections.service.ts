@@ -5,7 +5,7 @@ import { authorNameFor } from "../utils/displayName";
 import { canonicalPair, resolveRequestTransition } from "./connectionState";
 import { ConnectionState, PublicProfileDTO, toPublicProfile } from "./profiles.service";
 import { blockedUserIds, isBlockedBetween } from "./moderation.service";
-import { notify } from "./notifications.service";
+import { notify, resolveRequestNotification } from "./notifications.service";
 
 export const MAX_MESSAGE_LENGTH = 300;
 
@@ -269,6 +269,8 @@ export async function acceptRequest(viewerId: string, requestId: string): Promis
     const connection = await createConnection(tx, row.requesterId, row.recipientId, row.externalId);
     // The requester is the one waiting to hear; the accepter already knows.
     void notifyAccepted(viewerId, row.requesterId, row.externalId, connection.id);
+    // And the accepter's own copy stops asking, showing what they chose instead.
+    void resolveRequestNotification(viewerId, requestId, "ACCEPTED");
   });
 }
 
@@ -325,6 +327,8 @@ export async function declineRequest(viewerId: string, requestId: string): Promi
   if (updated.count === 0) {
     throw new ApiError(404, "NOT_FOUND", "That request is no longer open.");
   }
+
+  void resolveRequestNotification(viewerId, requestId, "DECLINED");
 }
 
 /**

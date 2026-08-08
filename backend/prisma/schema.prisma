@@ -92,6 +92,13 @@ model Notification {
   /// What to open — a request to answer, a room to read.
   targetId String?
 
+  /// How the reader dealt with it, for notifications that ask something of them.
+  ///
+  /// "ACCEPTED" or "DECLINED" on a connection request. Kept rather than deleting the row:
+  /// a request that simply vanishes on being answered looks like a mis-tap, and there is no
+  /// record left of what was decided. Null for everything that asks nothing.
+  resolution String?
+
   /// Collapses repeats. One deadline per person per hackathon, ever; one nudge per person
   /// per room per day however many messages arrive. Without it a busy room would post a
   /// notification per message and the tab would be unreadable.

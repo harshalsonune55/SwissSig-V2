@@ -13,6 +13,7 @@ export interface NotificationDTO {
   hackathonTitle: string | null;
   detail: string | null;
   targetId: string | null;
+  resolution: string | null;
   isRead: boolean;
   createdAt: string;
 }
@@ -196,12 +197,38 @@ export async function listNotifications(
       hackathonTitle: row.hackathonTitle,
       detail: row.detail,
       targetId: row.targetId,
+      resolution: row.resolution,
       isRead: row.readAt !== null,
       createdAt: row.createdAt.toISOString(),
     })),
     total,
     unread,
   };
+}
+
+/**
+ * Records what the reader did with a request, on their own copy of the notification.
+ *
+ * Also marks it read: answering something is a stronger signal of having seen it than
+ * scrolling past it ever was.
+ */
+export async function resolveRequestNotification(
+  userId: string,
+  requestId: string,
+  resolution: "ACCEPTED" | "DECLINED"
+): Promise<void> {
+  try {
+    await prisma.notification.updateMany({
+      where: { userId, dedupeKey: `request:${requestId}` },
+      data: {
+        resolution,
+        readAt: new Date(),
+        detail: resolution === "ACCEPTED" ? "You can see each other's contact details now" : null,
+      },
+    });
+  } catch {
+    // The request itself already succeeded; this is bookkeeping.
+  }
 }
 
 export async function markAllRead(userId: string): Promise<void> {

@@ -7,7 +7,13 @@ import UIKit
 /// contrast is what makes the room read as a different kind of place rather than another
 /// list. It is the one screen that deliberately refuses the house style.
 struct HackathonDiscussionSheet: View {
-    let hackathon: Hackathon
+    /// An id and a title, not a whole `Hackathon`. Those are the only two things the room
+    /// ever needed, and asking for the full listing meant the room could only be opened
+    /// from a screen that already had one — which the notifications tab does not.
+    let externalId: String
+    let title: String
+    /// A message to scroll to on opening, for arriving from a notification about it.
+    var jumpToPostId: String?
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var appState: AppState
@@ -23,7 +29,7 @@ struct HackathonDiscussionSheet: View {
     /// Short-lived note when a quote points at something no longer reachable.
     @State private var notice: String?
 
-    private var room: String { TerminalStyle.handle(for: hackathon.title) }
+    private var room: String { TerminalStyle.handle(for: title) }
 
     /// The reader's own handle, for the empty room's prompt.
     ///
@@ -68,8 +74,11 @@ struct HackathonDiscussionSheet: View {
             )
         }
         .task {
-            viewModel.configure(apiClient: environment.apiClient, externalId: hackathon.id)
+            viewModel.configure(apiClient: environment.apiClient, externalId: externalId)
             await viewModel.loadIfNeeded()
+            // Arriving from a notification about a particular message: go to it once the
+            // room has something in it.
+            if let jumpToPostId { jumpTarget = jumpToPostId }
         }
         // Keyed on the scene phase so the watch is torn down when the app is backgrounded
         // and started again on return — and cancelled outright when the sheet closes, since
@@ -86,7 +95,7 @@ struct HackathonDiscussionSheet: View {
     /// The session header, as a shell would print it.
     private var banner: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("swisssig discussion — \(hackathon.title)")
+            Text("swisssig discussion — \(title)")
                 .font(TerminalStyle.meta)
                 .foregroundStyle(TerminalStyle.dim)
                 .lineLimit(1)

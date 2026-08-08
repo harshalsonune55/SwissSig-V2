@@ -5,6 +5,17 @@ struct NotificationsView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var notifications: NotificationsViewModel
 
+    /// The room a notification asked to open, carried as its own type so `sheet(item:)`
+    /// has something identifiable to key on.
+    @State private var openingRoom: Room?
+
+    private struct Room: Identifiable, Hashable {
+        let externalId: String
+        let title: String
+        let postId: String?
+        var id: String { externalId + (postId ?? "") }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -17,6 +28,13 @@ struct NotificationsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AppTheme.background)
             .navigationTitle("Notifications")
+        }
+        .sheet(item: $openingRoom) { room in
+            HackathonDiscussionSheet(
+                externalId: room.externalId,
+                title: room.title,
+                jumpToPostId: room.postId
+            )
         }
         .task {
             notifications.configure(apiClient: environment.apiClient)
@@ -37,7 +55,20 @@ struct NotificationsView: View {
                 }
 
                 ForEach(notifications.items) { item in
-                    row(item)
+                    if item.opensDiscussion, let externalId = item.externalId {
+                        Button {
+                            openingRoom = Room(
+                                externalId: externalId,
+                                title: item.hackathonTitle ?? "Discussion",
+                                postId: item.targetId
+                            )
+                        } label: {
+                            row(item)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        row(item)
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -88,6 +119,17 @@ struct NotificationsView: View {
                         .foregroundStyle(AppTheme.textTertiary)
                 }
 
+                if let outcome = item.outcome {
+                    HStack(spacing: 5) {
+                        Image(systemName: item.resolution == "ACCEPTED" ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .font(.system(size: 11))
+                        Text(outcome)
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(item.resolution == "ACCEPTED" ? AppTheme.signalGood : AppTheme.textTertiary)
+                    .padding(.top, 2)
+                }
+
                 if item.isActionable {
                     HStack(spacing: 8) {
                         Button {
@@ -121,6 +163,13 @@ struct NotificationsView: View {
             }
 
             Spacer(minLength: 0)
+
+            if item.opensDiscussion {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+                    .padding(.top, 4)
+            }
 
             if !item.isRead {
                 Circle()
