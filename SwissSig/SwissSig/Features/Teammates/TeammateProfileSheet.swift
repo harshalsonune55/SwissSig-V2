@@ -10,10 +10,17 @@ struct TeammateProfileSheet: View {
     @Environment(\.openURL) private var openURL
 
     @State private var loaded: TeammateProfile?
+    @State private var isSending = false
+    @State private var sendError: String?
+    @State private var justRequested = false
 
     /// The freshly fetched copy when it arrives, the roster's copy until then, so the sheet
     /// has something to draw immediately.
     private var shown: TeammateProfile { loaded ?? person }
+
+    private var state: ConnectionState {
+        justRequested ? .pendingOutgoing : shown.state
+    }
 
     var body: some View {
         NavigationStack {
@@ -24,6 +31,7 @@ struct TeammateProfileSheet: View {
                     if !shown.specialities.isEmpty { specialitiesCard }
                     if !shown.achievements.isEmpty { achievementsCard }
                     contactSection
+                    connectButton
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -46,7 +54,7 @@ struct TeammateProfileSheet: View {
             // from a page that may be minutes old, and contact visibility must be decided
             // by the server at the moment of viewing.
             let response: TeammateProfileResponseDTO? = try? await environment.apiClient.send(
-                .profile(userId: person.id)
+                .profile(userId: person.id, hackathon: hackathon.id)
             )
             if let response { loaded = response.profile }
         }
@@ -166,7 +174,7 @@ struct TeammateProfileSheet: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(AppTheme.textSecondary)
                 }
-                Text("Connecting is coming next — for now you can see who else is building for \(hackathon.title).")
+                Text("Ask to connect, and if \(shown.displayName) accepts you'll both see each other's WhatsApp, email and Instagram.")
                     .font(.system(size: 12))
                     .foregroundStyle(AppTheme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -207,6 +215,96 @@ struct TeammateProfileSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// Asking to connect, and the three states that aren't asking.
+    ///
+    /// A declined request reports from the server as `pending_outgoing`, so this reads
+    /// "Requested" and stays disabled rather than either announcing a rejection or offering
+    /// a tap that can only fail.
+    @ViewBuilder
+    private var connectButton: some View {
+        VStack(spacing: 8) {
+            switch state {
+            case .connected:
+                statusPill("You're connected", icon: "checkmark.circle.fill", tint: AppTheme.signalGood)
+            case .pendingOutgoing:
+                statusPill("Request sent", icon: "clock.fill", tint: AppTheme.textTertiary)
+            case .pendingIncoming:
+                statusPill("They asked to connect — answer in Connections",
+                           icon: "envelope.fill", tint: AppTheme.signalLive)
+            case .none:
+                Button {
+                    Task { await sendRequest() }
+                } label: {
+                    Group {
+                        if isSending {
+                            ProgressView().tint(.black)
+                        } else {
+                            Text("Connect")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.black)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(isSending)
+
+                Text("They'll see your profile. If they accept, you'll both get each other's contact details.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.textTertiary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let sendError {
+                Text(sendError)
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.signalBad)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func statusPill(_ text: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 13))
+            Text(text).font(.system(size: 14, weight: .semibold))
+        }
+        .foregroundStyle(tint)
+        .frame(maxWidth: .infinity)
+        .frame(height: 48)
+        .background(tint.opacity(0.12), in: Capsule())
+    }
+
+    private func sendRequest() async {
+        isSending = true
+        sendError = nil
+
+        do {
+            let response: SendConnectionResponseDTO = try await environment.apiClient.send(
+                .sendConnectionRequest,
+                body: SendConnectionRequest(recipientId: person.id, externalId: hackathon.id, message: nil)
+            )
+            // "connected" means they had already asked and this completed the handshake, so
+            // the profile is refetched to pick up the contact details that just unlocked.
+            if response.status == "connected" {
+                let fresh: TeammateProfileResponseDTO? = try? await environment.apiClient.send(
+                    .profile(userId: person.id)
+                )
+                if let fresh { loaded = fresh.profile }
+            } else {
+                justRequested = true
+            }
+        } catch {
+            sendError = (error as? APIError)?.errorDescription ?? "Couldn't send that request."
+        }
+
+        isSending = false
     }
 
     private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {

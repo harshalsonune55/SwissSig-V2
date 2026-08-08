@@ -39,6 +39,76 @@ model User {
   comments      Comment[]
   profile       UserProfile?
   availability  HackathonAvailability[]
+
+  requestsSent     ConnectionRequest[] @relation("RequestsSent")
+  requestsReceived ConnectionRequest[] @relation("RequestsReceived")
+  connectionsAsA   Connection[]        @relation("ConnectionsAsA")
+  connectionsAsB   Connection[]        @relation("ConnectionsAsB")
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+/// One row per ordered pair per hackathon, kept forever.
+///
+/// Directed on purpose: A asking B is a genuinely different fact from B asking A, with a
+/// different inbox and a different owner, so no pair normalisation applies here — unlike
+/// `Connection` below.
+model ConnectionRequest {
+  id String @id @default(uuid())
+
+  requesterId String
+  requester   User   @relation("RequestsSent", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   User   @relation("RequestsReceived", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  externalId String
+  message    String?
+
+  status      ConnectionStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  respondedAt DateTime?
+
+  /// Scoped to the hackathon, because connections are. A decline therefore sticks only
+  /// within the event it was made in; someone turned down at one hackathon can ask again at
+  /// another. That follows from per-hackathon scoping, and blocking is the control for a
+  /// persistent nuisance.
+  @@unique([requesterId, recipientId, externalId])
+  /// The inbox and outbox: everything for one person, by status, newest first.
+  @@index([recipientId, status, createdAt])
+  @@index([requesterId, status, createdAt])
+}
+
+/// The authorization fact behind contact-detail visibility.
+///
+/// Derived from its own row rather than inferred from request status: mutual requests
+/// produce two rows for one pair, and the predicate gating personal contact details must be
+/// a single uniquely-constrained row, not a query that can return nought, one or two.
+model Connection {
+  id String @id @default(uuid())
+
+  userAId String
+  userA   User   @relation("ConnectionsAsA", fields: [userAId], references: [id], onDelete: Cascade)
+  userBId String
+  userB   User   @relation("ConnectionsAsB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  externalId String
+  createdAt  DateTime @default(now())
+
+  /// Undirected, so the pair is normalised before every write: `userAId` holds the
+  /// lexicographically smaller id. Postgres cannot express "unique unordered pair" in a form
+  /// Prisma can declare, so `canonicalPair` in connections.service.ts is the enforcement and
+  /// must be the only way a row here is created.
+  @@unique([userAId, userBId, externalId])
+  /// Two single-column indexes rather than relying on the composite: reads are
+  /// `OR: [{userAId: me}, {userBId: me}]`, and a composite led by userAId cannot serve the
+  /// lookup by userB.
+  @@index([userAId, createdAt])
+  @@index([userBId, createdAt])
 }
 
 /// "I'm ready to connect for this hackathon."

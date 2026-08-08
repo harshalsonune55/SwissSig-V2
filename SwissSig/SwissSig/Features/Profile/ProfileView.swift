@@ -6,6 +6,7 @@ struct ProfileView: View {
     @EnvironmentObject private var appState: AppState
     @StateObject private var viewModel = ProfileViewModel()
     @State private var showingAvatarPicker = false
+    @State private var pendingRequests = 0
 
     private var activity: ActivityLog { environment.activityLog }
     private var profileImages: ProfileImageStore { environment.profileImageStore }
@@ -29,6 +30,7 @@ struct ProfileView: View {
                 VStack(spacing: 22) {
                     header
                     teammateProfileLink
+                    connectionsLink
                     rankCard
                     activityCard
                     statsCard
@@ -127,6 +129,61 @@ struct ProfileView: View {
             .contentShape(RoundedRectangle(cornerRadius: 20))
         }
         .buttonStyle(.plain)
+    }
+
+    /// Requests and connections, with a count of what's waiting.
+    ///
+    /// The count comes from one request when this screen appears — not a timer. A polling
+    /// badge is the same class of mistake as the paging loop that once exhausted the API's
+    /// rate limit.
+    private var connectionsLink: some View {
+        NavigationLink {
+            ConnectionsView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.2.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(AppTheme.signalGood)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Connections")
+                        .font(.system(size: 15))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Text(pendingRequests > 0
+                         ? "^[\(pendingRequests) request](inflect: true) waiting"
+                         : "People you've teamed up with")
+                        .font(.system(size: 12))
+                        .foregroundStyle(pendingRequests > 0 ? AppTheme.signalLive : AppTheme.textTertiary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                if pendingRequests > 0 {
+                    Text("\(pendingRequests)")
+                        .font(.system(size: 12, weight: .heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .frame(minWidth: 22, minHeight: 22)
+                        .background(AppTheme.signalBad, in: Capsule())
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+        .task {
+            let response: PendingCountResponseDTO? = try? await environment.apiClient.send(.pendingRequestCount)
+            pendingRequests = response?.pending ?? 0
+        }
     }
 
     private var rankCard: some View {

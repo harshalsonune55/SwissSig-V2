@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import * as teammatesService from "../services/teammates.service";
-import { ConnectionState } from "../services/profiles.service";
+import * as connectionsService from "../services/connections.service";
 import { parsePositiveInt } from "../utils/pagination";
 
 export const markReadySchema = z.object({
@@ -11,15 +11,6 @@ export const markReadySchema = z.object({
 export const readyCountsSchema = z.object({
   externalIds: z.array(z.string()).max(100),
 });
-
-/**
- * Stage 3 replaces this with a real per-hackathon lookup in connections.service. Until
- * connections exist nobody is connected, and returning "none" for everyone keeps the wire
- * shape final from the first release so the client never has to change.
- */
-async function resolveStatesStub(userIds: string[]): Promise<Map<string, ConnectionState>> {
-  return new Map(userIds.map((id) => [id, "none" as ConnectionState]));
-}
 
 export async function markReadyHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -49,7 +40,9 @@ export async function listTeammatesHandler(req: Request, res: Response, next: Ne
     // Both in one response: the roster and whether the caller is on it. Two requests to
     // draw one screen is a round trip the sheet does not need.
     const [{ teammates, total }, isReady] = await Promise.all([
-      teammatesService.listTeammates(externalId, viewerId, page, pageSize, resolveStatesStub),
+      teammatesService.listTeammates(externalId, viewerId, page, pageSize, (userIds) =>
+        connectionsService.resolveConnectionStates(viewerId, userIds, externalId)
+      ),
       teammatesService.isReady(viewerId, externalId),
     ]);
 

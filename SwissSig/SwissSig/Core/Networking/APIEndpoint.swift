@@ -27,11 +27,22 @@ enum APIEndpoint {
     case hackathons(page: Int, pageSize: Int)
     case myProfile
     case saveProfile
-    case profile(userId: String)
+    /// `hackathon` decides the connection state and therefore whether contact details
+    /// come back — connections are per-hackathon, so a profile has no single answer.
+    case profile(userId: String, hackathon: String? = nil)
     case teammates(externalId: String, page: Int, pageSize: Int)
     case markReady(externalId: String)
     case unmarkReady(externalId: String)
     case readyCounts
+    case sendConnectionRequest
+    case incomingRequests(page: Int, pageSize: Int)
+    case outgoingRequests(page: Int, pageSize: Int)
+    case pendingRequestCount
+    case acceptRequest(requestId: String)
+    case declineRequest(requestId: String)
+    case withdrawRequest(requestId: String)
+    case connections(page: Int, pageSize: Int)
+    case removeConnection(connectionId: String)
 
     var path: String {
         switch self {
@@ -59,24 +70,45 @@ enum APIEndpoint {
             return "/api/hackathons"
         case .myProfile, .saveProfile:
             return "/api/profiles/me"
-        case .profile(let userId):
+        case .profile(let userId, _):
             return "/api/profiles/\(userId)"
         case .teammates(let externalId, _, _), .markReady(let externalId), .unmarkReady(let externalId):
             return "/api/teammates/\(externalId)"
         case .readyCounts:
             return "/api/teammates/counts"
+        case .sendConnectionRequest:
+            return "/api/connections/requests"
+        case .incomingRequests:
+            return "/api/connections/requests/incoming"
+        case .outgoingRequests:
+            return "/api/connections/requests/outgoing"
+        case .pendingRequestCount:
+            return "/api/connections/requests/pending-count"
+        case .acceptRequest(let requestId):
+            return "/api/connections/requests/\(requestId)/accept"
+        case .declineRequest(let requestId):
+            return "/api/connections/requests/\(requestId)/decline"
+        case .withdrawRequest(let requestId):
+            return "/api/connections/requests/\(requestId)"
+        case .connections:
+            return "/api/connections/"
+        case .removeConnection(let connectionId):
+            return "/api/connections/\(connectionId)"
         }
     }
 
     var method: HTTPMethod {
         switch self {
         case .signup, .login, .appleSignIn, .googleSignIn, .likeArticle, .dislikeArticle,
-             .addComment, .commentCounts, .saveProfile, .markReady, .readyCounts:
+             .addComment, .commentCounts, .saveProfile, .markReady, .readyCounts,
+             .sendConnectionRequest, .acceptRequest, .declineRequest:
             return .post
         case .newsFeed, .videoFeed, .likedList, .dislikedList, .currentUser, .comments, .hackathons,
-             .myProfile, .profile, .teammates:
+             .myProfile, .profile, .teammates,
+             .incomingRequests, .outgoingRequests, .pendingRequestCount, .connections:
             return .get
-        case .deleteSaved, .deleteAccount, .deleteComment, .unmarkReady:
+        case .deleteSaved, .deleteAccount, .deleteComment, .unmarkReady,
+             .withdrawRequest, .removeConnection:
             return .delete
         }
     }
@@ -134,6 +166,16 @@ enum APIEndpoint {
                 URLQueryItem(name: "pageSize", value: String(pageSize)),
             ]
         case .teammates(_, let page, let pageSize):
+            return [
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "pageSize", value: String(pageSize)),
+            ]
+        case .profile(_, let hackathon):
+            guard let hackathon else { return nil }
+            return [URLQueryItem(name: "hackathon", value: hackathon)]
+        case .incomingRequests(let page, let pageSize),
+             .outgoingRequests(let page, let pageSize),
+             .connections(let page, let pageSize):
             return [
                 URLQueryItem(name: "page", value: String(page)),
                 URLQueryItem(name: "pageSize", value: String(pageSize)),

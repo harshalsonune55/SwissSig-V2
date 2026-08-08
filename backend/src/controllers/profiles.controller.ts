@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import * as profilesService from "../services/profiles.service";
+import * as connectionsService from "../services/connections.service";
 
 /**
  * Field caps are deliberately tight. A roster card has to be scannable, and every one of
@@ -53,11 +54,27 @@ export async function getProfileHandler(req: Request, res: Response, next: NextF
       return;
     }
 
-    // Connections are per-hackathon, so contact visibility is too. Stage 3 replaces this
-    // with a real lookup; until then nobody is connected and nobody sees contact details.
+    // Connections are per-hackathon, so contact visibility is too. Without a hackathon in
+    // the query there is no context in which the pair could be connected, and the safe
+    // answer is the public profile.
+    const externalId = typeof req.query.hackathon === "string" ? req.query.hackathon : null;
+    if (!externalId) {
+      const profile = await profilesService.getProfile(targetUserId, {
+        connectionState: "none",
+        includeContact: false,
+      });
+      res.status(200).json({ profile });
+      return;
+    }
+
+    const states = await connectionsService.resolveConnectionStates(viewerId, [targetUserId], externalId);
+    const connectionState = states.get(targetUserId) ?? "none";
+
     const profile = await profilesService.getProfile(targetUserId, {
-      connectionState: "none",
-      includeContact: false,
+      connectionState,
+      // The one place contact details are unlocked, and only on the server's own reading of
+      // the connection — never on anything the client asked for.
+      includeContact: connectionState === "connected",
     });
     res.status(200).json({ profile });
   } catch (err) {

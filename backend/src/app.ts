@@ -11,6 +11,7 @@ import { commentsRouter } from "./routes/comments.routes";
 import { hackathonRouter } from "./routes/hackathon.routes";
 import { profilesRouter } from "./routes/profiles.routes";
 import { teammatesRouter } from "./routes/teammates.routes";
+import { connectionsRouter } from "./routes/connections.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 export function createApp(): Express {
@@ -49,6 +50,7 @@ export function createApp(): Express {
   app.use("/api/saved", savedRouter);
   app.use("/api/profiles", profilesRouter);
   app.use("/api/teammates", teammatesRouter);
+  app.use("/api/connections", connectionsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
