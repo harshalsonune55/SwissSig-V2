@@ -63,17 +63,17 @@ struct TeammatesSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Image(systemName: viewModel.isReady ? "checkmark.circle.fill" : "person.badge.plus")
-                    .font(.system(size: 18))
+                    .font(AppType.glyph)
                     .foregroundStyle(viewModel.isReady ? AppTheme.signalGood : AppTheme.signalLive)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(viewModel.isReady ? "You're on this list" : "Ready to connect?")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(AppType.rowTitle)
                         .foregroundStyle(AppTheme.textPrimary)
                     Text(viewModel.isReady
                          ? "Others looking for a team can see your profile."
                          : "Let others building for this hackathon find you.")
-                        .font(.system(size: 12))
+                        .font(AppType.caption)
                         .foregroundStyle(AppTheme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -93,12 +93,12 @@ struct TeammatesSheet: View {
                             ProgressView().tint(.black)
                         } else {
                             Text(viewModel.isReady ? "Leave" : "I'm ready")
-                                .font(.system(size: 14, weight: .bold))
+                                .font(AppType.button)
                                 .foregroundStyle(viewModel.isReady ? AppTheme.textPrimary : .black)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .frame(height: 36)
+                    .padding(.horizontal, AppMetrics.l)
+                    .frame(height: AppMetrics.controlHeight)
                     .background(viewModel.isReady ? AnyShapeStyle(.white.opacity(0.12)) : AnyShapeStyle(Color.white),
                                 in: Capsule())
                 }
@@ -112,28 +112,28 @@ struct TeammatesSheet: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 12))
+                            .font(AppType.caption)
                             .foregroundStyle(AppTheme.signalNeutral)
                         Text("Add your college or a speciality first")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppType.label)
                             .foregroundStyle(AppTheme.textPrimary)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(AppType.glyphSmall)
                             .foregroundStyle(AppTheme.textTertiary)
                     }
-                    .padding(12)
-                    .background(AppTheme.signalNeutral.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(AppMetrics.m)
+                    .background(AppTheme.signalNeutral.opacity(0.12), in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
+                    .contentShape(RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
                 }
                 .buttonStyle(.plain)
             } else if let errorMessage = viewModel.errorMessage, viewModel.teammates.isEmpty == false || viewModel.isReady {
                 Text(errorMessage)
-                    .font(.footnote)
+                    .font(AppType.subhead)
                     .foregroundStyle(AppTheme.signalBad)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, AppMetrics.gutter)
         .padding(.vertical, 14)
     }
 
@@ -157,9 +157,9 @@ struct TeammatesSheet: View {
 
                     footer
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
+                .padding(.horizontal, AppMetrics.gutter)
+                .padding(.top, AppMetrics.l)
+                .padding(.bottom, AppMetrics.xl)
             }
             .scrollIndicators(.hidden)
             .refreshable { await viewModel.refresh() }
@@ -176,10 +176,10 @@ struct TeammatesSheet: View {
                     Task { await viewModel.retryPaging() }
                 } label: {
                     Text(viewModel.errorMessage == nil ? "Load more" : "Try again")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(AppType.button)
                         .foregroundStyle(AppTheme.textPrimary)
-                        .padding(.horizontal, 24)
-                        .frame(height: 40)
+                        .padding(.horizontal, AppMetrics.xl)
+                        .frame(height: AppMetrics.controlHeight)
                         .glassEffect(.regular.interactive(), in: .capsule)
                         .contentShape(Capsule())
                 }
@@ -187,7 +187,7 @@ struct TeammatesSheet: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
+        .padding(.vertical, AppMetrics.s)
         // Guarded by `pagingHalted`, so a failure ends the sequence instead of restarting it.
         .task(id: viewModel.teammates.count) { await viewModel.loadMore() }
     }
@@ -196,18 +196,18 @@ struct TeammatesSheet: View {
         VStack(spacing: 10) {
             Spacer()
             Image(systemName: "person.2")
-                .font(.system(size: 40))
+                .font(AppType.glyphHero)
                 .foregroundStyle(AppTheme.textTertiary)
             Text(viewModel.isReady ? "You're first" : "Nobody yet")
-                .font(.system(size: 17, weight: .semibold))
+                .font(AppType.heading)
                 .foregroundStyle(AppTheme.textPrimary)
             Text(viewModel.isReady
                  ? "You'll see people here as they join."
                  : "Be the first to say you're looking for a team.")
-                .font(.subheadline)
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+                .padding(.horizontal, AppMetrics.xxl + AppMetrics.s)
             Spacer()
             Spacer()
         }
@@ -226,7 +226,7 @@ struct TeammateRowView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(person.displayName)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(AppType.rowTitle)
                         .foregroundStyle(AppTheme.textPrimary)
                         .lineLimit(1)
 
@@ -237,7 +237,7 @@ struct TeammateRowView: View {
 
                 if let headline = person.headline, !headline.isEmpty {
                     Text(headline)
-                        .font(.system(size: 13))
+                        .font(AppType.subhead)
                         .foregroundStyle(AppTheme.textSecondary)
                         .lineLimit(1)
                 }
@@ -245,9 +245,9 @@ struct TeammateRowView: View {
                 if let college = person.college, !college.isEmpty {
                     HStack(spacing: 5) {
                         Image(systemName: "graduationcap.fill")
-                            .font(.system(size: 10))
+                            .font(AppType.glyphSmall)
                         Text(college)
-                            .font(.system(size: 12))
+                            .font(AppType.caption)
                             .lineLimit(1)
                     }
                     .foregroundStyle(AppTheme.textTertiary)
@@ -257,15 +257,15 @@ struct TeammateRowView: View {
                     HStack(spacing: 6) {
                         ForEach(person.specialities.prefix(3), id: \.self) { speciality in
                             Text(speciality)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(AppType.label)
                                 .foregroundStyle(Hackathon.themeTint(for: speciality))
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, AppMetrics.s)
                                 .padding(.vertical, 3)
                                 .background(Hackathon.themeTint(for: speciality).opacity(0.16), in: Capsule())
                         }
                         if person.specialities.count > 3 {
                             Text("+\(person.specialities.count - 3)")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(AppType.label)
                                 .foregroundStyle(AppTheme.textTertiary)
                         }
                     }
@@ -273,7 +273,7 @@ struct TeammateRowView: View {
 
                 if let note = person.readyNote, !note.isEmpty {
                     Text(note)
-                        .font(.system(size: 12))
+                        .font(AppType.caption)
                         .foregroundStyle(AppTheme.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -281,10 +281,10 @@ struct TeammateRowView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(AppMetrics.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
-        .contentShape(RoundedRectangle(cornerRadius: 20))
+        .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
+        .contentShape(RoundedRectangle(cornerRadius: AppMetrics.cardRadius))
     }
 
     @ViewBuilder
@@ -303,8 +303,8 @@ struct TeammateRowView: View {
 
     private func badge(_ text: String, tint: Color, icon: String) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: icon).font(.system(size: 9, weight: .bold))
-            Text(text).font(.system(size: 10, weight: .heavy))
+            Image(systemName: icon).font(AppType.badge)
+            Text(text).font(AppType.badge)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 7)

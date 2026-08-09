@@ -35,14 +35,14 @@ struct BlockedAccountsView: View {
             LazyVStack(spacing: 12) {
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.footnote)
+                        .font(AppType.subhead)
                         .foregroundStyle(AppTheme.signalBad)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 Text("Blocked people can't see your profile or messages, and you can't see theirs.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppTheme.textTertiary)
+                    .font(AppType.subhead)
+                    .foregroundStyle(AppTheme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 2)
 
@@ -52,11 +52,11 @@ struct BlockedAccountsView: View {
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(person.displayName)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(AppType.rowTitle)
                                 .foregroundStyle(AppTheme.textPrimary)
                             if let date = person.blockedOn {
                                 Text("Blocked \(date.formatted(.relative(presentation: .named)))")
-                                    .font(.system(size: 12))
+                                    .font(AppType.caption)
                                     .foregroundStyle(AppTheme.textTertiary)
                             }
                         }
@@ -67,23 +67,23 @@ struct BlockedAccountsView: View {
                             Task { await unblock(person) }
                         } label: {
                             Text("Unblock")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(AppType.button)
                                 .foregroundStyle(AppTheme.textPrimary)
-                                .padding(.horizontal, 16)
-                                .frame(height: 34)
+                                .padding(.horizontal, AppMetrics.l)
+                                .frame(height: AppMetrics.controlHeight)
                                 .background(.white.opacity(0.1), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .disabled(busy.contains(person.userId))
                     }
-                    .padding(14)
+                    .padding(AppMetrics.cardPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 40)
+            .padding(.horizontal, AppMetrics.gutter)
+            .padding(.top, AppMetrics.l)
+            .padding(.bottom, AppMetrics.xl)
         }
         .scrollIndicators(.hidden)
     }
@@ -91,16 +91,16 @@ struct BlockedAccountsView: View {
     private var empty: some View {
         VStack(spacing: 10) {
             Image(systemName: "hand.raised")
-                .font(.system(size: 36))
+                .font(AppType.glyphHero)
                 .foregroundStyle(AppTheme.textTertiary)
             Text("Nobody blocked")
-                .font(.system(size: 16, weight: .semibold))
+                .font(AppType.heading)
                 .foregroundStyle(AppTheme.textPrimary)
             Text("People you block won't be able to see you, and you won't see them.")
-                .font(.system(size: 13))
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+                .padding(.horizontal, AppMetrics.xxl + AppMetrics.s)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

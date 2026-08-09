@@ -36,7 +36,7 @@ struct NotificationsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, AppMetrics.gutter)
                 .padding(.bottom, 10)
 
                 Divider().overlay(AppTheme.border)
@@ -80,7 +80,7 @@ struct NotificationsView: View {
             LazyVStack(spacing: 10) {
                 if let errorMessage = notifications.errorMessage {
                     Text(errorMessage)
-                        .font(.footnote)
+                        .font(AppType.subhead)
                         .foregroundStyle(AppTheme.signalBad)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -113,9 +113,9 @@ struct NotificationsView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 96)
+            .padding(.horizontal, AppMetrics.gutter)
+            .padding(.top, AppMetrics.l)
+            .padding(.bottom, AppMetrics.tabBarClearance)
         }
         .scrollIndicators(.hidden)
         .refreshable { await notifications.refresh() }
@@ -126,7 +126,7 @@ struct NotificationsView: View {
             AvatarImageView(avatar: item.avatar, customImage: nil, size: 44)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: item.symbol)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(AppType.badge)
                         .foregroundStyle(.black)
                         .frame(width: 18, height: 18)
                         .background(tint(for: item), in: Circle())
@@ -135,13 +135,13 @@ struct NotificationsView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.headline)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(AppType.rowTitle)
                     .foregroundStyle(AppTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let detail = item.detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.system(size: 13))
+                        .font(AppType.subhead)
                         .foregroundStyle(AppTheme.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -150,24 +150,24 @@ struct NotificationsView: View {
                 if let title = item.subjectTitle, !title.isEmpty {
                     HStack(spacing: 4) {
                         Image(systemName: item.section == .news ? "newspaper.fill" : "trophy.fill")
-                            .font(.system(size: 9))
-                        Text(title).font(.system(size: 11)).lineLimit(1)
+                            .font(AppType.glyphSmall)
+                        Text(title).font(AppType.caption).lineLimit(1)
                     }
                     .foregroundStyle(AppTheme.textTertiary)
                 }
 
                 if let when = item.happenedAt {
                     Text(when.formatted(.relative(presentation: .named)))
-                        .font(.system(size: 11))
+                        .font(AppType.caption)
                         .foregroundStyle(AppTheme.textTertiary)
                 }
 
                 if let outcome = item.outcome {
                     HStack(spacing: 5) {
                         Image(systemName: item.resolution == "ACCEPTED" ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(AppType.caption)
                         Text(outcome)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(AppType.label)
                     }
                     .foregroundStyle(item.resolution == "ACCEPTED" ? AppTheme.signalGood : AppTheme.textTertiary)
                     .padding(.top, 2)
@@ -179,10 +179,10 @@ struct NotificationsView: View {
                             Task { await notifications.decline(item) }
                         } label: {
                             Text("Decline")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(AppType.button)
                                 .foregroundStyle(AppTheme.textSecondary)
-                                .padding(.horizontal, 16)
-                                .frame(height: 34)
+                                .padding(.horizontal, AppMetrics.l)
+                                .frame(height: AppMetrics.controlHeight)
                                 .background(.white.opacity(0.08), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -191,10 +191,12 @@ struct NotificationsView: View {
                             Task { await notifications.accept(item) }
                         } label: {
                             Text("Accept")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(AppType.button)
                                 .foregroundStyle(.black)
-                                .padding(.horizontal, 20)
-                                .frame(height: 34)
+                                // The same inset as Decline beside it. At 20 against its 16
+                                // the pair sat visibly lopsided.
+                                .padding(.horizontal, AppMetrics.l)
+                                .frame(height: AppMetrics.controlHeight)
                                 .background(Color.white, in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -209,7 +211,7 @@ struct NotificationsView: View {
 
             if item.opensDiscussion || item.opensComments {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(AppType.label)
                     .foregroundStyle(AppTheme.textTertiary)
                     .padding(.top, 4)
             }
@@ -222,9 +224,9 @@ struct NotificationsView: View {
                     .accessibilityLabel("Unread")
             }
         }
-        .padding(14)
+        .padding(AppMetrics.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
     }
 
     private func tint(for item: AppNotification) -> Color {
@@ -252,18 +254,18 @@ struct NotificationsView: View {
     private var empty: some View {
         VStack(spacing: 10) {
             Image(systemName: "bell")
-                .font(.system(size: 40))
+                .font(AppType.glyphHero)
                 .foregroundStyle(AppTheme.textTertiary)
             Text(section == .news ? "Nothing on your comments yet" : "Nothing yet")
-                .font(.system(size: 17, weight: .semibold))
+                .font(AppType.heading)
                 .foregroundStyle(AppTheme.textPrimary)
             Text(section == .news
                  ? "Likes and replies on the comments you leave will show up here."
                  : "Team-up requests, new connections, replies in a discussion and closing deadlines all show up here.")
-                .font(.subheadline)
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+                .padding(.horizontal, AppMetrics.xxl + AppMetrics.s)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

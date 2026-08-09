@@ -21,40 +21,107 @@ struct HackathonFeatureCardView: View {
     /// where it wants it.
     @State private var likeBurst: UUID?
 
-    private let artworkHeight: CGFloat = 300
-    private let corner: CGFloat = 22
+    /// The card's total height, held constant across the carousel.
+    ///
+    /// Constant *somewhere* is not optional: the carousel is as tall as its tallest page, so
+    /// if cards differ the section heading below them moves every time you swipe. The
+    /// question is only where the slack goes. Reserving empty text lines puts it inside the
+    /// panel, where a one-line title leaves an obvious hole. Giving it to the artwork hides
+    /// it completely — the image is `.fill`-cropped, so 40pt more or less of it is invisible.
+    private let cardHeight: CGFloat = 392
 
+    /// One contained object: artwork on top, an opaque panel of detail beneath it.
+    ///
+    /// The eyebrow, title and organiser used to sit *above* the card on the page background,
+    /// which left the reader with two things — a floating block of text, and a picture — and
+    /// no signal that they were about the same hackathon. Bringing them inside gives the page
+    /// one dominant element and gives the title an opaque ground to sit on, so it no longer
+    /// has to stay legible against whatever colour the wash happens to be.
+    ///
+    /// The structure is `SwipeCardView`'s, which is the reason the news deck reads cleanly
+    /// over the same ambient lighting: solid fill, one radius, one hairline border, one soft
+    /// shadow. Dark rather than white, because this page stays dark.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Flexible: the panel below takes the height it needs and the artwork gets
+            // whatever is left, which is what keeps every card the same size.
+            //
+            // Drawn *into* a `Color.clear` rather than sized directly. A `.fill` aspect ratio
+            // reports a layout size larger than the space it was offered, so framing the
+            // image itself lets it push the card wider than the page — which it promptly did,
+            // bleeding the artwork and the title off both edges. `Color.clear` has no
+            // intrinsic size, so it accepts the proposal exactly and the image is clipped
+            // into it.
+            Color.clear
+                .overlay { artwork }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .overlay(alignment: .topLeading) { artworkActions }
+                .overlay(alignment: .topTrailing) { heart }
+                .overlay { burst }
+
+            detailPanel
+        }
+        .frame(height: cardHeight)
+        .background(AppTheme.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: AppMetrics.featureRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AppMetrics.featureRadius, style: .continuous)
+                .strokeBorder(AppTheme.borderStrong, lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.55), radius: 18, y: 10)
+        .contentShape(RoundedRectangle(cornerRadius: AppMetrics.featureRadius, style: .continuous))
+        // Double tap first so the single tap doesn't swallow the sequence.
+        .onTapGesture(count: 2) { likeByDoubleTap() }
+        .onTapGesture { onOpenDetails() }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(hackathon.title). \(eyebrowText).")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: isLiked ? "Remove like" : "Like", onToggleLike)
+    }
+
+    // MARK: - Detail panel
+
+    /// Everything the reader needs in one column, ordered by what decides whether to act:
+    /// status, then name, then who is running it, then the facts, then the way in.
+    private var detailPanel: some View {
+        VStack(alignment: .leading, spacing: AppMetrics.s) {
             eyebrow
 
-            // Two lines are *reserved* whether or not the title needs them. Without this a
-            // one-line title makes a shorter card, and the carousel then shows neighbours at
-            // different heights with their artwork visibly out of line.
             Text(hackathon.title)
-                .font(.system(size: 22, weight: .bold))
+                .font(AppType.cardTitle)
                 .foregroundStyle(AppTheme.textPrimary)
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
 
-            Text(subtitle ?? " ")
-                .font(.system(size: 15))
-                .foregroundStyle(AppTheme.textSecondary)
-                .lineLimit(1)
+            if let organizer {
+                Text(organizer)
+                    .font(AppType.subhead)
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(1)
+            }
 
-            artworkCard
-                .padding(.top, 10)
+            Divider()
+                .overlay(AppTheme.borderSubtle)
+                .padding(.vertical, AppMetrics.xs)
+
+            factsRow
         }
+        .padding(AppMetrics.l)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Header
 
+    /// A point smaller than it was, with wider tracking. All-caps reads a size larger than it
+    /// measures, so at 13 heavy this was competing with the subtitle underneath it for the
+    /// reader's eye — and an eyebrow's whole job is to be read second.
     private var eyebrow: some View {
         Text(eyebrowText)
-            .font(.system(size: 13, weight: .heavy))
-            .tracking(0.4)
+            .font(AppType.eyebrow)
+            .tracking(0.6)
             .foregroundStyle(eyebrowTint)
             .lineLimit(1)
     }
@@ -79,39 +146,18 @@ struct HackathonFeatureCardView: View {
         }
     }
 
-    /// The organisation running it, or failing that where it runs — never both, since the
-    /// line is a single-line subtitle and the frosted row already carries the location.
-    private var subtitle: String? {
-        if let organization = hackathon.organization, !organization.isEmpty { return organization }
-        return hackathon.location.isEmpty ? nil : hackathon.location
+    /// Who is running it, and only that.
+    ///
+    /// It used to fall back to the location, which read as a second fact but was the same
+    /// one the facts row already ends with — a card for a listing with no organiser said
+    /// "India" under the title and "… · India" two lines below it. If there is no organiser
+    /// the line is simply absent.
+    private var organizer: String? {
+        guard let organization = hackathon.organization, !organization.isEmpty else { return nil }
+        return organization
     }
 
     // MARK: - Artwork
-
-    private var artworkCard: some View {
-        Color.clear
-            .overlay { artwork }
-            .frame(height: artworkHeight)
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .overlay(alignment: .bottom) { frostedRow }
-            .overlay(alignment: .topTrailing) { heart }
-            .overlay(alignment: .topLeading) { artworkActions }
-            .overlay {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 1)
-            }
-            .overlay { burst }
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
-            // Double tap first so the single tap doesn't swallow the sequence.
-            .onTapGesture(count: 2) { likeByDoubleTap() }
-            .onTapGesture { onOpenDetails() }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(hackathon.title). \(eyebrowText).")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: isLiked ? "Remove like" : "Like", onToggleLike)
-    }
 
     /// Prefers the larger rendition and falls back to the standard one, since roughly a
     /// quarter of listings have no `large` variant.
@@ -149,10 +195,11 @@ struct HackathonFeatureCardView: View {
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
-                .padding(.horizontal, 22)
-                // Keeps the artwork clear of the frosted row rather than tucked behind it.
-                .padding(.bottom, 78)
-                .padding(.top, 60)
+                // Even inset all round. The bottom used to be held 78pt clear so the artwork
+                // was not tucked behind the frosted strip; that strip is now a panel below
+                // the image, so the picture gets the whole frame back.
+                .padding(.horizontal, AppMetrics.xl)
+                .padding(.vertical, AppMetrics.l)
         }
         .clipped()
     }
@@ -169,42 +216,51 @@ struct HackathonFeatureCardView: View {
             Image(systemName: "trophy")
                 .font(.system(size: 52, weight: .light))
                 .foregroundStyle(.white.opacity(0.5))
-                .padding(.bottom, 60)
         }
     }
 
-    // MARK: - Frosted row
+    // MARK: - Facts
 
-    /// The App Store's product row: mark, the two facts worth reading at a glance, and the
-    /// action, over a frosted strip so it stays legible on any artwork.
-    private var frostedRow: some View {
-        HStack(spacing: 12) {
-            rowMark
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(hackathon.prize ?? hackathon.statusLabel.capitalized)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(hackathon.prize == nil ? AppTheme.textPrimary : Color(hex: 0xFFC85C))
-                    .lineLimit(1)
-                Text(hackathon.rowSubtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+    /// The two facts worth reading at a glance, and the way in.
+    ///
+    /// Deliberately unequal: the prize (or head count) is the line that decides interest, so
+    /// it gets weight and, where it is money, the one accent colour on the card. The dates
+    /// and location sit under it as supporting text. They used to be the same size, over a
+    /// frosted strip on top of the artwork, where both were routinely truncated to
+    /// "Closes Sep 13, 2026 · In p…".
+    private var factsRow: some View {
+        HStack(alignment: .center, spacing: AppMetrics.m) {
+            VStack(alignment: .leading, spacing: AppMetrics.xs / 2) {
+                if let headline = hackathon.headline {
+                    Text(headline.text)
+                        .font(AppType.strong)
+                        .foregroundStyle(headline.isPrize ? Color(hex: 0xFFC85C) : AppTheme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.9)
+                    Text(hackathon.rowSubtitle)
+                        .font(AppType.subhead)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    // Nothing to lead with, so the dates take the primary line rather than
+                    // sitting under an empty one.
+                    Text(hackathon.rowSubtitle)
+                        .font(AppType.strong)
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppMetrics.s)
 
-            // One action here, as the App Store has it. The teammates and discussion
-            // buttons used to sit in this row too, and between them they squeezed the row's
-            // text down to "Adobe U…", "Closes Oct…" and a button reading "Vi…". They now
-            // live on the artwork, where they have room.
             Button(action: onOpenDetails) {
                 Text("View")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(AppType.button)
                     .foregroundStyle(.black)
-                    .padding(.horizontal, 22)
-                    .frame(height: 36)
+                    .padding(.horizontal, AppMetrics.xl)
+                    .frame(height: AppMetrics.controlHeight)
                     .background(Color.white, in: Capsule())
                     .contentShape(Capsule())
             }
@@ -212,9 +268,6 @@ struct HackathonFeatureCardView: View {
             .fixedSize()
             .accessibilityLabel("View details for \(hackathon.title)")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial)
     }
 
     /// Teammates and discussion, as glass chips on the artwork opposite the heart.
@@ -222,20 +275,20 @@ struct HackathonFeatureCardView: View {
     /// Up here they get their own space and read as things belonging to the event, rather
     /// than competing with the title for room in the strip below.
     private var artworkActions: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: AppMetrics.s) {
             if let onFindTeammates {
                 Button(action: onFindTeammates) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: AppMetrics.xs) {
                         Image(systemName: readyCount > 0 ? "person.2.fill" : "person.badge.plus")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(AppType.glyphSmall)
                         if readyCount > 0 {
                             Text("\(readyCount)")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(AppType.label)
                                 .monospacedDigit()
                         }
                     }
                     .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : .white)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, AppMetrics.m)
                     .frame(height: 34)
                     .background(.black.opacity(0.35), in: Capsule())
                     .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 1))
@@ -252,7 +305,7 @@ struct HackathonFeatureCardView: View {
             if let onOpenDiscussion {
                 Button(action: onOpenDiscussion) {
                     Image(systemName: "terminal.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppType.glyphSmall)
                         .foregroundStyle(.white)
                         .frame(width: 34, height: 34)
                         .background(.black.opacity(0.35), in: Circle())
@@ -263,24 +316,7 @@ struct HackathonFeatureCardView: View {
                 .accessibilityLabel("Discussion for \(hackathon.title)")
             }
         }
-        .padding(14)
-    }
-
-    private var rowMark: some View {
-        Color.clear
-            .overlay {
-                AsyncImage(url: hackathon.thumbnailURL) { image in
-                    image.resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    hackathon.sourceTint.opacity(0.4)
-                }
-            }
-            .frame(width: 46, height: 46)
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(.white.opacity(0.15), lineWidth: 1)
-            )
+        .padding(AppMetrics.m)
     }
 
     // MARK: - Liking
@@ -288,7 +324,7 @@ struct HackathonFeatureCardView: View {
     private var heart: some View {
         Button(action: toggleLike) {
             Image(systemName: isLiked ? "heart.fill" : "heart")
-                .font(.system(size: 17, weight: .semibold))
+                .font(AppType.glyph)
                 .foregroundStyle(isLiked ? AppTheme.signalBad : .white)
                 .shadow(color: .black.opacity(0.6), radius: 4)
                 .frame(width: 38, height: 38)
@@ -299,7 +335,7 @@ struct HackathonFeatureCardView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .padding(12)
+        .padding(AppMetrics.m)
         .accessibilityLabel(isLiked ? "Remove like" : "Like")
     }
 
@@ -334,21 +370,30 @@ struct HackathonFeatureCardView: View {
 #Preview("Feature card") {
     ZStack {
         AmbientBackdrop(palette: AmbientPalette(primary: Color(hex: 0x00B0C7), secondary: Color(hex: 0x5B8DEF)))
-        VStack(spacing: 28) {
+        VStack(spacing: AppMetrics.sectionGap) {
             HackathonFeatureCardView(
                 hackathon: .preview(),
                 isLiked: false,
                 onToggleLike: {},
                 onOpenDetails: {}
             )
+            // No prize — Devfolio publishes prize names but no amounts, so this is a third
+            // of the deck. Leads with the head count, never with "Upcoming".
             HackathonFeatureCardView(
                 hackathon: .preview(id: "2", title: "ETHGlobal Bangkok", prize: nil, state: "upcoming", timeLeft: nil, source: "Devfolio"),
                 isLiked: true,
                 onToggleLike: {},
                 onOpenDetails: {}
             )
+            // Neither prize nor head count: the dates take the primary line.
+            HackathonFeatureCardView(
+                hackathon: .preview(id: "3", title: "Unstop CodeSprint", prize: nil, timeLeft: nil, source: "Unstop", participants: 0),
+                isLiked: false,
+                onToggleLike: {},
+                onOpenDetails: {}
+            )
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, AppMetrics.gutter)
     }
     .preferredColorScheme(.dark)
 }

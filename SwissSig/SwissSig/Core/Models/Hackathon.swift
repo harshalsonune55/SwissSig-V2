@@ -136,11 +136,48 @@ struct Hackathon: Codable, Identifiable, Hashable {
     }
 
     /// "24,386" rather than "24386" — these run to five figures and read badly unbroken.
-    var participantsLabel: String {
+    private var formattedParticipants: String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
-        let count = formatter.string(from: NSNumber(value: participants)) ?? "\(participants)"
-        return participants == 1 ? "1 participant" : "\(count) participants"
+        return formatter.string(from: NSNumber(value: participants)) ?? "\(participants)"
+    }
+
+    var participantsLabel: String {
+        participants == 1 ? "1 participant" : "\(formattedParticipants) participants"
+    }
+
+    /// The one fact worth leading a feature card's frosted row with.
+    ///
+    /// Never the status. That slot used to fall back to "Open" or "Upcoming" whenever a
+    /// listing had no prize, which was wrong twice over: the eyebrow above the card already
+    /// reads OPEN NOW / UPCOMING / CLOSING IN N DAYS, and it put a status word in the
+    /// position every other card uses for money. Two different kinds of thing in one place
+    /// is what made the deck look uneven — roughly a third of listings hit it, since
+    /// Devfolio publishes prize names but no amounts and so always sends `nil`.
+    ///
+    /// `nil` when a listing has neither a prize nor a participant count, in which case the
+    /// row leads with its dates rather than inventing something to say.
+    var headline: Headline? {
+        if let prize, !prize.isEmpty { return .prize(prize) }
+        return participants > 0 ? .participants("\(formattedParticipants) joined") : nil
+    }
+
+    enum Headline: Hashable {
+        case prize(String)
+        case participants(String)
+
+        var text: String {
+            switch self {
+            case .prize(let value), .participants(let value): return value
+            }
+        }
+
+        /// Gold is reserved for money. A head count is a fact, not a prize, and should not
+        /// borrow the emphasis that tells the reader there is something to win.
+        var isPrize: Bool {
+            if case .prize = self { return true }
+            return false
+        }
     }
 }
 
@@ -156,7 +193,8 @@ extension Hackathon {
         state: String = "open",
         timeLeft: String? = "6 days left",
         source: String = "Devpost",
-        thumbnailUrl: String? = nil
+        thumbnailUrl: String? = nil,
+        participants: Int = 24386
     ) -> Hackathon {
         Hackathon(
             id: id,
@@ -167,7 +205,7 @@ extension Hackathon {
             location: "Online",
             isOnline: true,
             prize: prize,
-            participants: 24386,
+            participants: participants,
             state: state,
             organization: "Ministry of Education",
             themes: ["Machine Learning/AI"],

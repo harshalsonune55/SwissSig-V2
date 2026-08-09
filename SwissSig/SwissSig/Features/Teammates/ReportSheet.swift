@@ -80,7 +80,7 @@ struct ReportSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("What's wrong with \(target.subject)?")
-                    .font(.system(size: 15))
+                    .font(AppType.body)
                     .foregroundStyle(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -92,10 +92,10 @@ struct ReportSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: reason == value ? "largecircle.fill.circle" : "circle")
-                                    .font(.system(size: 17))
+                                    .font(AppType.glyph)
                                     .foregroundStyle(reason == value ? AppTheme.signalLive : AppTheme.textTertiary)
                                 Text(value.title)
-                                    .font(.system(size: 15))
+                                    .font(AppType.body)
                                     .foregroundStyle(AppTheme.textPrimary)
                                 Spacer(minLength: 0)
                             }
@@ -105,32 +105,32 @@ struct ReportSheet: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
-                .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                .padding(.horizontal, AppMetrics.l)
+                .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Anything to add? (optional)")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppType.label)
                         .foregroundStyle(AppTheme.textTertiary)
                     TextField("", text: $detail, axis: .vertical)
                         .lineLimit(3...6)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 15))
+                        .font(AppType.body)
                         .foregroundStyle(AppTheme.textPrimary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
+                        .padding(.horizontal, AppMetrics.l)
+                        .padding(.vertical, AppMetrics.s)
+                        .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
                 }
 
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.footnote)
+                        .font(AppType.subhead)
                         .foregroundStyle(AppTheme.signalBad)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 40)
+            .padding(.horizontal, AppMetrics.gutter)
+            .padding(.top, AppMetrics.l)
+            .padding(.bottom, AppMetrics.xl)
         }
         .scrollDismissesKeyboard(.interactively)
     }
@@ -139,13 +139,13 @@ struct ReportSheet: View {
         VStack(spacing: 14) {
             Spacer()
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 44))
+                .font(AppType.glyphHero)
                 .foregroundStyle(AppTheme.signalGood)
             Text("Thanks — we'll take a look")
-                .font(.system(size: 17, weight: .semibold))
+                .font(AppType.heading)
                 .foregroundStyle(AppTheme.textPrimary)
             Text("Reported content is reviewed, and messages reported by several people are hidden automatically.")
-                .font(.system(size: 13))
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -156,10 +156,10 @@ struct ReportSheet: View {
                     dismiss()
                 } label: {
                     Text("Also block this person")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(AppType.button)
                         .foregroundStyle(AppTheme.signalBad)
-                        .padding(.horizontal, 24)
-                        .frame(height: 46)
+                        .padding(.horizontal, AppMetrics.xl)
+                        .frame(height: AppMetrics.primaryHeight)
                         .glassEffect(.regular.interactive(), in: .capsule)
                         .contentShape(Capsule())
                 }

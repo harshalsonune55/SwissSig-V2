@@ -40,8 +40,8 @@ struct ConnectionsView: View {
             }
         }
         .pickerStyle(.segmented)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(.horizontal, AppMetrics.gutter)
+        .padding(.vertical, AppMetrics.s)
     }
 
     @ViewBuilder
@@ -50,7 +50,7 @@ struct ConnectionsView: View {
             LazyVStack(spacing: 12) {
                 if let errorMessage = viewModel.errorMessage {
                     Text(errorMessage)
-                        .font(.footnote)
+                        .font(AppType.subhead)
                         .foregroundStyle(AppTheme.signalBad)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -61,9 +61,9 @@ struct ConnectionsView: View {
                 case .connected: connectedList
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 40)
+            .padding(.horizontal, AppMetrics.gutter)
+            .padding(.top, AppMetrics.l)
+            .padding(.bottom, AppMetrics.xl)
         }
         .scrollIndicators(.hidden)
         .refreshable { await viewModel.refresh() }
@@ -81,10 +81,10 @@ struct ConnectionsView: View {
                             Task { await viewModel.decline(request) }
                         } label: {
                             Text("Decline")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(AppType.button)
                                 .foregroundStyle(AppTheme.textSecondary)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 40)
+                                .frame(height: AppMetrics.controlHeight)
                                 .background(.white.opacity(0.08), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -93,10 +93,10 @@ struct ConnectionsView: View {
                             Task { await viewModel.accept(request) }
                         } label: {
                             Text("Accept")
-                                .font(.system(size: 14, weight: .bold))
+                                .font(AppType.button)
                                 .foregroundStyle(.black)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 40)
+                                .frame(height: AppMetrics.controlHeight)
                                 .background(Color.white, in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -117,7 +117,7 @@ struct ConnectionsView: View {
                 requestCard(request) {
                     HStack(spacing: 10) {
                         Text(request.status == "ACCEPTED" ? "Accepted" : "Waiting")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppType.label)
                             .foregroundStyle(request.status == "ACCEPTED" ? AppTheme.signalGood : AppTheme.textTertiary)
                         Spacer(minLength: 0)
                         if request.status != "ACCEPTED" {
@@ -125,10 +125,10 @@ struct ConnectionsView: View {
                                 Task { await viewModel.withdraw(request) }
                             } label: {
                                 Text("Withdraw")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(AppType.button)
                                     .foregroundStyle(AppTheme.textSecondary)
-                                    .padding(.horizontal, 16)
-                                    .frame(height: 34)
+                                    .padding(.horizontal, AppMetrics.l)
+                                    .frame(height: AppMetrics.controlHeight)
                                     .background(.white.opacity(0.08), in: Capsule())
                             }
                             .buttonStyle(.plain)
@@ -169,13 +169,13 @@ struct ConnectionsView: View {
                         }
                     } label: {
                         Text("Manage")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(AppType.label)
                             .foregroundStyle(AppTheme.textTertiary)
                     }
                 }
-                .padding(16)
+                .padding(AppMetrics.cardPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
             }
         }
     }
@@ -191,16 +191,16 @@ struct ConnectionsView: View {
 
             if let message = request.message, !message.isEmpty {
                 Text(message)
-                    .font(.system(size: 14))
+                    .font(AppType.body)
                     .foregroundStyle(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             actions()
         }
-        .padding(16)
+        .padding(AppMetrics.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
     }
 
     private func personHeader(_ person: TeammateProfile, subtitle: String?) -> some View {
@@ -209,20 +209,20 @@ struct ConnectionsView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(person.displayName)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(AppType.rowTitle)
                     .foregroundStyle(AppTheme.textPrimary)
 
                 if let headline = person.headline, !headline.isEmpty {
                     Text(headline)
-                        .font(.system(size: 12))
+                        .font(AppType.caption)
                         .foregroundStyle(AppTheme.textSecondary)
                         .lineLimit(1)
                 }
 
                 if let subtitle, !subtitle.isEmpty {
                     HStack(spacing: 4) {
-                        Image(systemName: "trophy.fill").font(.system(size: 9))
-                        Text(subtitle).font(.system(size: 11)).lineLimit(1)
+                        Image(systemName: "trophy.fill").font(AppType.glyphSmall)
+                        Text(subtitle).font(AppType.caption).lineLimit(1)
                     }
                     .foregroundStyle(AppTheme.textTertiary)
                 }
@@ -237,20 +237,20 @@ struct ConnectionsView: View {
             openURL(url)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 13)).foregroundStyle(tint).frame(width: 20)
+                Image(systemName: icon).font(AppType.subhead).foregroundStyle(tint).frame(width: 20)
                 Text(value)
-                    .font(.system(size: 14))
+                    .font(AppType.body)
                     .foregroundStyle(AppTheme.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(AppType.glyphSmall)
                     .foregroundStyle(AppTheme.textTertiary)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 40)
-            .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, AppMetrics.m)
+            .frame(height: AppMetrics.controlHeight)
+            .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
+            .contentShape(RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
         }
         .buttonStyle(.plain)
     }
@@ -258,13 +258,13 @@ struct ConnectionsView: View {
     private func empty(icon: String, title: String, message: String) -> some View {
         VStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 36))
+                .font(AppType.glyphHero)
                 .foregroundStyle(AppTheme.textTertiary)
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(AppType.heading)
                 .foregroundStyle(AppTheme.textPrimary)
             Text(message)
-                .font(.system(size: 13))
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
         }

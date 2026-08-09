@@ -55,7 +55,12 @@ struct HackathonsView: View {
 
     /// Inset either side of a feature card, and the gap between two of them.
     private let cardInset: CGFloat = 20
-    private let cardGap: CGFloat = 12
+    /// Equal to `cardInset` on purpose. The next column begins at
+    /// `cardInset + cardWidth + cardGap`, so any gap *smaller* than the inset leaves a sliver
+    /// of it showing past the screen edge — at 12 that was an 8pt strip of the next
+    /// hackathon's thumbnail, too narrow to read as "there is more" and too wide to look
+    /// deliberate. Matching the inset lands the next column exactly on the edge.
+    private let cardGap: CGFloat = 20
 
     /// One page of the carousel: the full measured width of the scroll view.
     ///
@@ -158,7 +163,7 @@ struct HackathonsView: View {
     /// avatar, the mark and the wordmark are all the sizes FeedView uses, because the two
     /// tabs sitting next to each other is the whole point.
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: AppMetrics.s) {
             Button { onProfileTapped?() } label: {
                 AvatarImageView(
                     avatar: environment.userDefaultsStore.avatarIndex.map(Avatar.init(index:))
@@ -170,13 +175,17 @@ struct HackathonsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Your profile")
 
+            // A page label, not a heading. At 22 bold it was the same size as the section
+            // headings below it and within 2pt of the wordmark beside it, so the bar read as
+            // two titles arguing rather than one bar. The feed puts its section switcher in
+            // this slot at about this weight, which is the consistency that matters.
             Text("Hackathons")
-                .font(.system(size: 22, weight: .bold))
+                .font(AppType.heading)
                 .foregroundStyle(AppTheme.textPrimary)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: AppMetrics.xs)
 
-            HStack(spacing: 8) {
+            HStack(spacing: AppMetrics.s) {
                 // The logo artwork ships on an opaque black tile, which reads as a stray
                 // square once the backdrop is lit — clipping to the circle the mark already
                 // is hides it.
@@ -190,9 +199,19 @@ struct HackathonsView: View {
                     .foregroundStyle(AppTheme.textPrimary)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
+        // The page gutter, so the bar's avatar lines up with the chips and section headings
+        // under it. It was at 16 against everything else's 20.
+        .padding(.horizontal, AppMetrics.gutter)
+        .padding(.top, AppMetrics.xs)
+        .padding(.bottom, AppMetrics.s)
+        // A hairline under the bar. The header and the filters used to run together as one
+        // undifferentiated block of chrome; this is the cheapest thing that says where one
+        // ends and the other begins, and it costs no vertical space.
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(AppTheme.borderSubtle)
+                .frame(height: 1)
+        }
     }
 
     // MARK: - Catalogue
@@ -201,7 +220,7 @@ struct HackathonsView: View {
         ScrollView {
             // Lazy so the load-more sentinel at the foot only runs when it is actually
             // reached, rather than firing the moment the page is built.
-            LazyVStack(alignment: .leading, spacing: 30) {
+            LazyVStack(alignment: .leading, spacing: AppMetrics.sectionGap) {
                 categoryBar
 
                 featuredCarousel
@@ -212,22 +231,27 @@ struct HackathonsView: View {
 
                 footer
             }
-            .padding(.top, 8)
+            .padding(.top, AppMetrics.m)
             // Clears the floating tab bar. I previously assumed the shell's safeAreaInset
             // was enough and left 24pt here; in practice the bar still covered the last
             // rows at the bottom of the scroll, so the clearance is explicit.
-            .padding(.bottom, 96)
+            .padding(.bottom, AppMetrics.tabBarClearance)
         }
-        // Content thins out as it passes behind the bar rather than sliding under it at
-        // full strength, which read as two things overlapping rather than one layered over
-        // another. The top stop is 1 so nothing above the bar is touched.
+        // Content thins as it passes behind the bar rather than sliding under it at full
+        // strength, which read as two things overlapping rather than one layered over
+        // another.
+        //
+        // Much gentler than it was. The old ramp took content to 2% opacity over the last
+        // 14% of the viewport, which did not merely soften the overlap — it erased the last
+        // row of every section, so the thing nearest the bar was unreadable *and* the fade
+        // was doing the job the bottom inset should have been doing. The inset now carries
+        // the clearance and this only takes the edge off.
         .mask(
             LinearGradient(
                 stops: [
                     .init(color: .black, location: 0),
-                    .init(color: .black, location: 0.86),
-                    .init(color: .black.opacity(0.12), location: 0.95),
-                    .init(color: .black.opacity(0.02), location: 1),
+                    .init(color: .black, location: 0.94),
+                    .init(color: .black.opacity(0.55), location: 1),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -246,13 +270,16 @@ struct HackathonsView: View {
     /// are derived from whatever the page loaded and there is no fixed number of them.
     private var categoryBar: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: AppMetrics.s) {
                 ForEach(viewModel.categories) { category in
                     categoryChip(category)
                 }
             }
-            .padding(.horizontal, 20)
         }
+        // `contentMargins` rather than padding on the row: it insets both ends of the
+        // scrollable content, so the last chip comes to rest a gutter clear of the screen
+        // edge instead of against it.
+        .contentMargins(.horizontal, AppMetrics.gutter, for: .scrollContent)
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
     }
@@ -264,25 +291,28 @@ struct HackathonsView: View {
                 viewModel.select(category)
             }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: AppMetrics.xs + 2) {
                 Image(systemName: category.icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppType.glyphSmall)
                     .foregroundStyle(isSelected ? .black : category.tint)
                 Text(category.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(AppType.button)
                     .foregroundStyle(isSelected ? .black : AppTheme.textPrimary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 40)
-            // Selected is a solid fill so it reads at a glance; the rest are glass, which
-            // lets the ambient wash through the way the rest of the page does.
+            .padding(.horizontal, AppMetrics.l)
+            .frame(height: AppMetrics.controlHeight)
+            // Both states are opaque. Unselected chips used to be `white.opacity(0.08)`,
+            // which is a *translucent* fill: the ambient wash came straight through it, so
+            // on a bright palette a chip and the page behind it were the same colour and the
+            // row read as floating words. A solid control surface with a hairline border
+            // keeps the boundary at every palette.
             .background {
                 if isSelected {
                     Capsule().fill(.white)
                 } else {
-                    Capsule().fill(.white.opacity(0.08))
-                        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
+                    Capsule().fill(AppTheme.surfaceControl)
+                        .overlay(Capsule().strokeBorder(AppTheme.borderStrong, lineWidth: 1))
                 }
             }
             .contentShape(Capsule())
@@ -330,7 +360,8 @@ struct HackathonsView: View {
 
     /// A titled run of listings, three to a column, paging sideways.
     private func sectionView(_ section: HackathonSection) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        // The heading used to sit 2pt off the first row, close enough to read as part of it.
+        VStack(alignment: .leading, spacing: AppMetrics.m) {
             sectionHeader(section)
 
             ScrollView(.horizontal) {
@@ -339,7 +370,7 @@ struct HackathonsView: View {
                         VStack(spacing: 0) {
                             ForEach(Array(column.enumerated()), id: \.element.id) { position, hackathon in
                                 if position > 0 {
-                                    Divider().overlay(AppTheme.border)
+                                    rowDivider
                                 }
                                 HackathonCompactRowView(
                                     hackathon: hackathon,
@@ -376,34 +407,43 @@ struct HackathonsView: View {
     private func sectionHeader(_ section: HackathonSection) -> some View {
         if section.hackathons.count > rowsPerColumn {
             NavigationLink(value: section) {
-                HStack(spacing: 3) {
+                HStack(spacing: AppMetrics.xs) {
                     sectionTitle(section)
+                    // Was 15 bold beside a 22pt title, which made it the loudest chevron in
+                    // the app by some distance. Every other one is this size.
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(AppType.glyphSmall)
                         .foregroundStyle(AppTheme.textTertiary)
                     Spacer(minLength: 0)
                 }
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, AppMetrics.gutter)
         } else {
-            HStack(spacing: 3) {
+            HStack(spacing: AppMetrics.xs) {
                 sectionTitle(section)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, AppMetrics.gutter)
         }
     }
 
+    /// A step below the feature card's title, which is the page's one 22pt heading. At the
+    /// same size the two competed and the page had no obvious starting point.
     private func sectionTitle(_ section: HackathonSection) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: AppMetrics.s) {
             Circle()
                 .fill(section.tint)
-                .frame(width: 7, height: 7)
+                .frame(width: 6, height: 6)
             Text(section.title)
-                .font(.system(size: 22, weight: .bold))
+                .font(AppType.sectionTitle)
                 .foregroundStyle(AppTheme.textPrimary)
         }
+    }
+
+    /// The line between two rows.
+    private var rowDivider: some View {
+        Divider().overlay(AppTheme.border)
     }
 
     private func columns(of section: HackathonSection) -> [[Hackathon]] {
@@ -431,22 +471,22 @@ struct HackathonsView: View {
                     Task { await viewModel.retryPaging() }
                 } label: {
                     Text(viewModel.errorMessage == nil ? "Load more" : "Try again")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(AppType.button)
                         .foregroundStyle(AppTheme.textPrimary)
-                        .padding(.horizontal, 24)
-                        .frame(height: 40)
+                        .padding(.horizontal, AppMetrics.xl)
+                        .frame(height: AppMetrics.controlHeight)
                         .glassEffect(.regular.interactive(), in: .capsule)
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             } else if !viewModel.canLoadMore {
                 Text("You're all caught up")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppType.caption)
                     .foregroundStyle(AppTheme.textTertiary)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
+        .padding(.vertical, AppMetrics.m)
         // Keyed on the count so reaching the foot again after a page lands asks for the
         // next one. `loadMore` itself declines once paging has halted, so a failure ends
         // the sequence instead of restarting it.
@@ -461,7 +501,7 @@ struct HackathonsView: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(section.hackathons.enumerated()), id: \.element.id) { position, hackathon in
                     if position > 0 {
-                        Divider().overlay(AppTheme.border)
+                        rowDivider
                     }
                     HackathonCompactRowView(
                         hackathon: hackathon,
@@ -474,8 +514,9 @@ struct HackathonsView: View {
                     )
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.horizontal, AppMetrics.gutter)
+            .padding(.top, AppMetrics.l)
+            .padding(.bottom, AppMetrics.tabBarClearance)
         }
         .scrollIndicators(.hidden)
         // No carousel on this screen, so nothing for a wash to come from: plain black.
@@ -569,32 +610,31 @@ struct HackathonsView: View {
     }
 
     private func placeholder(icon: String, title: String, message: String) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: AppMetrics.s + 2) {
             Image(systemName: icon)
-                .font(.system(size: 48))
+                .font(AppType.glyphHero)
                 .foregroundStyle(AppTheme.textTertiary)
             Text(title)
-                .font(.title3)
-                .fontWeight(.semibold)
+                .font(AppType.heading)
                 .foregroundStyle(AppTheme.textPrimary)
             Text(message)
-                .font(.subheadline)
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+                .padding(.horizontal, AppMetrics.xxl + AppMetrics.s)
 
             Button {
                 Task { await viewModel.refresh() }
             } label: {
                 Text("Try Again")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(AppType.button)
                     .foregroundStyle(AppTheme.textPrimary)
-                    .padding(.horizontal, 28)
-                    .frame(height: 46)
+                    .padding(.horizontal, AppMetrics.xl)
+                    .frame(height: AppMetrics.primaryHeight)
                     .glassEffect(.regular.interactive(), in: .capsule)
                     .contentShape(Capsule())
             }
-            .padding(.top, 4)
+            .padding(.top, AppMetrics.xs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

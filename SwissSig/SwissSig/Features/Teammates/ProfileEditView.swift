@@ -35,9 +35,9 @@ struct ProfileEditView: View {
                     discoverabilityNote
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 40)
+            .padding(.horizontal, AppMetrics.gutter)
+            .padding(.top, AppMetrics.l)
+            .padding(.bottom, AppMetrics.xl)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AppTheme.background)
@@ -85,12 +85,12 @@ struct ProfileEditView: View {
                     TextField("What do you like building?", text: $viewModel.bio, axis: .vertical)
                         .lineLimit(3...6)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 15))
+                        .font(AppType.body)
                         .foregroundStyle(AppTheme.textPrimary)
                         .focused($focusedField, equals: .bio)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
+                        .padding(.horizontal, AppMetrics.l)
+                        .padding(.vertical, AppMetrics.s)
+                        .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
                     fieldError("bio")
                 }
             }
@@ -102,8 +102,8 @@ struct ProfileEditView: View {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle("Specialities")
                 Text("What you'd bring to a team. Up to 8.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppTheme.textTertiary)
+                    .font(AppType.subhead)
+                    .foregroundStyle(AppTheme.textSecondary)
 
                 tokenField(
                     placeholder: "Backend, ML, design…",
@@ -130,8 +130,8 @@ struct ProfileEditView: View {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle("Achievements")
                 Text("Wins, shipped projects, anything you're proud of.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppTheme.textTertiary)
+                    .font(AppType.subhead)
+                    .foregroundStyle(AppTheme.textSecondary)
 
                 tokenField(
                     placeholder: "Won SIH 2025",
@@ -148,17 +148,17 @@ struct ProfileEditView: View {
                         if position > 0 { Divider().overlay(AppTheme.border) }
                         HStack(spacing: 10) {
                             Image(systemName: "rosette")
-                                .font(.system(size: 13))
+                                .font(AppType.subhead)
                                 .foregroundStyle(AppTheme.signalNeutral)
                             Text(value)
-                                .font(.system(size: 14))
+                                .font(AppType.body)
                                 .foregroundStyle(AppTheme.textPrimary)
                             Spacer(minLength: 8)
                             Button {
                                 viewModel.achievements.removeAll { $0 == value }
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(AppType.glyphSmall)
                                     .foregroundStyle(AppTheme.textTertiary)
                                     .frame(width: 28, height: 28)
                                     .contentShape(Rectangle())
@@ -183,10 +183,10 @@ struct ProfileEditView: View {
                 // them in has to be told plainly who ends up seeing them.
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "lock.fill")
-                        .font(.system(size: 12))
+                        .font(AppType.caption)
                         .foregroundStyle(AppTheme.signalGood)
                     Text("People you accept can see these. Nobody else can.")
-                        .font(.system(size: 13))
+                        .font(AppType.subhead)
                         .foregroundStyle(AppTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -206,21 +206,21 @@ struct ProfileEditView: View {
         if !viewModel.willBeDiscoverable {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13))
+                    .font(AppType.subhead)
                     .foregroundStyle(AppTheme.signalNeutral)
                 Text("Add your college or at least one speciality to appear on a hackathon's teammate list.")
-                    .font(.system(size: 13))
+                    .font(AppType.subhead)
                     .foregroundStyle(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(14)
+            .padding(AppMetrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppTheme.signalNeutral.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+            .background(AppTheme.signalNeutral.opacity(0.12), in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
         }
 
         if let errorMessage = viewModel.errorMessage {
             Text(errorMessage)
-                .font(.footnote)
+                .font(AppType.subhead)
                 .foregroundStyle(AppTheme.signalBad)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -230,20 +230,20 @@ struct ProfileEditView: View {
 
     private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .padding(16)
+            .padding(AppMetrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
     }
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 17, weight: .bold))
+            .font(AppType.heading)
             .foregroundStyle(AppTheme.textPrimary)
     }
 
     private func label(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
+            .font(AppType.label)
             .foregroundStyle(AppTheme.textTertiary)
     }
 
@@ -259,15 +259,15 @@ struct ProfileEditView: View {
             label(title)
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 15))
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textPrimary)
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(keyboard == .emailAddress ? .never : .sentences)
                 .autocorrectionDisabled(keyboard == .emailAddress)
                 .focused($focusedField, equals: focus)
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, AppMetrics.l)
+                .frame(height: AppMetrics.primaryHeight)
+                .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
             fieldError(key)
         }
     }
@@ -278,7 +278,7 @@ struct ProfileEditView: View {
     private func fieldError(_ key: String) -> some View {
         if let message = viewModel.fieldErrors[key] {
             Text(message)
-                .font(.system(size: 12))
+                .font(AppType.caption)
                 .foregroundStyle(AppTheme.signalBad)
         }
     }
@@ -293,23 +293,25 @@ struct ProfileEditView: View {
         HStack(spacing: 10) {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 15))
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textPrimary)
                 .focused($focusedField, equals: focus)
                 .submitLabel(.done)
                 .onSubmit(onAdd)
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, AppMetrics.l)
+                .frame(height: AppMetrics.primaryHeight)
+                .background(AppTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius))
 
             Button(action: onAdd) {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(AppType.button)
                     .foregroundStyle(canAdd(text.wrappedValue, isFull: isFull) ? .black : AppTheme.textTertiary)
-                    .frame(width: 44, height: 44)
+                    // Square, and the same height as the field beside it — they read as one
+                    // control, so a 44 button against a 48 field looks like a mistake.
+                    .frame(width: AppMetrics.primaryHeight, height: AppMetrics.primaryHeight)
                     .background(
                         canAdd(text.wrappedValue, isFull: isFull) ? Color.white : AppTheme.surfaceRaised,
-                        in: RoundedRectangle(cornerRadius: 12)
+                        in: RoundedRectangle(cornerRadius: AppMetrics.controlRadius)
                     )
             }
             .buttonStyle(.plain)
@@ -329,14 +331,14 @@ struct ProfileEditView: View {
                 Button { onRemove(value) } label: {
                     HStack(spacing: 6) {
                         Text(value)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppType.label)
                             .foregroundStyle(AppTheme.textPrimary)
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(AppType.badge)
                             .foregroundStyle(AppTheme.textTertiary)
                     }
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
+                    .padding(.horizontal, AppMetrics.m)
+                    .frame(height: AppMetrics.chipHeight)
                     .background(.white.opacity(0.08), in: Capsule())
                     .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
                 }

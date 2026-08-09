@@ -53,8 +53,8 @@ struct AmbientBackdrop: View {
             // card's colour instead of only the corners glowing.
             LinearGradient(
                 colors: [
-                    palette.primary.opacity(spread == .full ? 0.30 : 0.34),
-                    palette.secondary.opacity(spread == .full ? 0.20 : 0.16),
+                    palette.primary.opacity(spread == .full ? 0.30 : 0.14),
+                    palette.secondary.opacity(spread == .full ? 0.20 : 0.07),
                     AppTheme.background,
                 ],
                 startPoint: .top,
@@ -91,31 +91,47 @@ struct AmbientBackdrop: View {
                     )
 
                 case .aroundTop:
-                    // One pool centred on the carousel, and a cooler one off its shoulder
-                    // so the glow has a direction rather than reading as a spotlight.
+                    // One pool, centred on the *card* rather than the top of the page.
+                    //
+                    // It used to sit at y=0.20, which is where the header and the filter row
+                    // are — so the brightest light in the scene fell on the two things that
+                    // most need a neutral ground, and the card itself sat in the falloff.
+                    // Moving it to 0.38 puts the light behind the artwork, which is what it
+                    // was sampled from, and leaves the chrome on near-black.
                     RadialGradient(
-                        colors: [palette.primary.opacity(0.62), .clear],
-                        center: UnitPoint(x: 0.5, y: 0.20),
+                        colors: [palette.primary.opacity(0.42), .clear],
+                        center: UnitPoint(x: 0.5, y: 0.38),
                         startRadius: 0,
                         endRadius: span * 0.5
                     )
 
                     RadialGradient(
-                        colors: [palette.secondary.opacity(0.40), .clear],
-                        center: UnitPoint(x: 0.08, y: 0.04),
+                        colors: [palette.secondary.opacity(0.22), .clear],
+                        center: UnitPoint(x: 0.1, y: 0.20),
                         startRadius: 0,
                         endRadius: span * 0.4
                     )
 
-                    // Black by the time the first section heading arrives — the carousel is
-                    // roughly the top two fifths of the page, so the light is fully out at
-                    // 0.44. Graded rather than cut: a hard end reads as a band across the
-                    // page, which is the opposite of the intent.
+                    // Holds the top of the page down to near-black under the header and
+                    // filters, so a chip's border never has to compete with the wash.
+                    LinearGradient(
+                        stops: [
+                            .init(color: AppTheme.background.opacity(0.72), location: 0),
+                            .init(color: AppTheme.background.opacity(0.34), location: 0.12),
+                            .init(color: .clear, location: 0.26),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+
+                    // Black by the time the first section heading arrives. Graded rather
+                    // than cut: a hard end reads as a band across the page, which is the
+                    // opposite of the intent.
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: AppTheme.background.opacity(0.5), location: 0.30),
-                            .init(color: AppTheme.background, location: 0.44),
+                            .init(color: AppTheme.background.opacity(0.5), location: 0.42),
+                            .init(color: AppTheme.background, location: 0.56),
                             .init(color: AppTheme.background, location: 1),
                         ],
                         startPoint: .top,

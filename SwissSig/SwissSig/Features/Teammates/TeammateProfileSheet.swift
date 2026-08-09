@@ -38,9 +38,9 @@ struct TeammateProfileSheet: View {
                     contactSection
                     connectButton
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 40)
+                .padding(.horizontal, AppMetrics.gutter)
+                .padding(.top, AppMetrics.l)
+                .padding(.bottom, AppMetrics.xl)
             }
             .background(AppTheme.background)
             .navigationTitle(shown.displayName)
@@ -93,31 +93,31 @@ struct TeammateProfileSheet: View {
 
             VStack(spacing: 4) {
                 Text(shown.displayName)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(AppType.cardTitle)
                     .foregroundStyle(AppTheme.textPrimary)
                 if let headline = shown.headline, !headline.isEmpty {
                     Text(headline)
-                        .font(.system(size: 14))
+                        .font(AppType.body)
                         .foregroundStyle(AppTheme.textSecondary)
                         .multilineTextAlignment(.center)
                 }
                 if let college = shown.college, !college.isEmpty {
                     HStack(spacing: 5) {
-                        Image(systemName: "graduationcap.fill").font(.system(size: 11))
-                        Text(college).font(.system(size: 13))
+                        Image(systemName: "graduationcap.fill").font(AppType.caption)
+                        Text(college).font(AppType.subhead)
                     }
                     .foregroundStyle(AppTheme.textTertiary)
                 }
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 8)
+        .padding(.top, AppMetrics.l)
     }
 
     private func bioCard(_ bio: String) -> some View {
         card {
             Text(bio)
-                .font(.system(size: 15))
+                .font(AppType.body)
                 .foregroundStyle(AppTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -131,10 +131,10 @@ struct TeammateProfileSheet: View {
                 FlowLayout(spacing: 8) {
                     ForEach(shown.specialities, id: \.self) { speciality in
                         Text(speciality)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppType.label)
                             .foregroundStyle(Hackathon.themeTint(for: speciality))
-                            .padding(.horizontal, 12)
-                            .frame(height: 30)
+                            .padding(.horizontal, AppMetrics.m)
+                            .frame(height: AppMetrics.chipHeight)
                             .background(Hackathon.themeTint(for: speciality).opacity(0.16), in: Capsule())
                     }
                 }
@@ -151,10 +151,10 @@ struct TeammateProfileSheet: View {
                         if position > 0 { Divider().overlay(AppTheme.border) }
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "rosette")
-                                .font(.system(size: 13))
+                                .font(AppType.subhead)
                                 .foregroundStyle(AppTheme.signalNeutral)
                             Text(value)
-                                .font(.system(size: 14))
+                                .font(AppType.body)
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
@@ -194,22 +194,22 @@ struct TeammateProfileSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill")
-                        .font(.system(size: 12))
+                        .font(AppType.caption)
                         .foregroundStyle(AppTheme.textTertiary)
                     Text("Contact details are shared once you're connected")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppType.label)
                         .foregroundStyle(AppTheme.textSecondary)
                 }
                 Text("Ask to connect, and if \(shown.displayName) accepts you'll both see each other's WhatsApp, email and Instagram.")
-                    .font(.system(size: 12))
+                    .font(AppType.caption)
                     .foregroundStyle(AppTheme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
+            .padding(AppMetrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: AppMetrics.cardRadius))
             .overlay(
-                RoundedRectangle(cornerRadius: 20)
+                RoundedRectangle(cornerRadius: AppMetrics.cardRadius)
                     .strokeBorder(AppTheme.border, lineWidth: 1)
             )
         }
@@ -221,21 +221,21 @@ struct TeammateProfileSheet: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 14))
+                    .font(AppType.body)
                     .foregroundStyle(tint)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(label)
-                        .font(.system(size: 12))
+                        .font(AppType.caption)
                         .foregroundStyle(AppTheme.textTertiary)
                     Text(value)
-                        .font(.system(size: 15))
+                        .font(AppType.body)
                         .foregroundStyle(AppTheme.textPrimary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(AppType.glyphSmall)
                     .foregroundStyle(AppTheme.textTertiary)
             }
             .contentShape(Rectangle())
@@ -268,19 +268,19 @@ struct TeammateProfileSheet: View {
                             ProgressView().tint(.black)
                         } else {
                             Text("Connect")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(AppType.button)
                                 .foregroundStyle(.black)
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
+                    .frame(height: AppMetrics.primaryHeight)
                     .background(Color.white, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(isSending)
 
                 Text("They'll see your profile. If they accept, you'll both get each other's contact details.")
-                    .font(.system(size: 12))
+                    .font(AppType.caption)
                     .foregroundStyle(AppTheme.textTertiary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -288,7 +288,7 @@ struct TeammateProfileSheet: View {
 
             if let message = sendError ?? blockError {
                 Text(message)
-                    .font(.footnote)
+                    .font(AppType.subhead)
                     .foregroundStyle(AppTheme.signalBad)
                     .multilineTextAlignment(.center)
             }
@@ -298,12 +298,12 @@ struct TeammateProfileSheet: View {
 
     private func statusPill(_ text: String, icon: String, tint: Color) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: icon).font(.system(size: 13))
-            Text(text).font(.system(size: 14, weight: .semibold))
+            Image(systemName: icon).font(AppType.subhead)
+            Text(text).font(AppType.button)
         }
         .foregroundStyle(tint)
         .frame(maxWidth: .infinity)
-        .frame(height: 48)
+        .frame(height: AppMetrics.primaryHeight)
         .background(tint.opacity(0.12), in: Capsule())
     }
 
@@ -349,14 +349,14 @@ struct TeammateProfileSheet: View {
 
     private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .padding(16)
+            .padding(AppMetrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .glassEffect(.regular, in: .rect(cornerRadius: AppMetrics.cardRadius))
     }
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 15, weight: .bold))
+            .font(AppType.heading)
             .foregroundStyle(AppTheme.textPrimary)
     }
 }
