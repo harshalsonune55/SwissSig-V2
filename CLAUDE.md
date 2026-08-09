@@ -121,8 +121,23 @@ Everything below is known and deliberately unfinished. Ordered by what would hur
     loop, so every UI change needs eyes on a device. Several defects this session were
     only findable that way: an untappable cursor, a keyboard dismissing after each send,
     scroll landing before the keyboard animation finished.
-21. **The discussion room's terminal aesthetic is untested with Dynamic Type.** Fixed
-    font sizes throughout `TerminalStyle`.
+21. **Dynamic Type is not honoured anywhere on the hackathons surface.** Every size is
+    frozen: `AppType` (the app's type scale, in `Core/Theme/`) is built from
+    `Font.system(size:weight:)`, and so are `TerminalStyle`'s three monospaced constants.
+    Around a dozen `.footnote`/`.subheadline`/`.title3` call sites survived the sweep
+    elsewhere in the app and *do* scale, which makes the behaviour inconsistent as well as
+    absent.
+
+    Not an oversight, but the reason it stays open is worth stating. Two things depend on
+    fixed metrics today: `HackathonFeatureCardView` holds a constant `cardHeight` and lets
+    the artwork absorb the slack, so a title that grows past two lines would be clipped
+    rather than reflowed; and the compact row packs a title, a deadline, a prize and two
+    44pt targets onto one line that already runs out of width at the default size.
+
+    Adopting it is now a change to **one file** rather than a sweep of every screen —
+    swap the constructors in `AppType` for `.system(size:weight:design:)` paired with
+    `relativeTo:`, then fix the two layouts above. Centralising the scale was what bought
+    that; doing it is still unbudgeted, and it needs a device to judge.
 
 ## Deploy history worth knowing
 
