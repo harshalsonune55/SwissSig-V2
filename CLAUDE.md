@@ -6,9 +6,15 @@ the hackathons.
 
 ## Orientation
 
-- **Repo**: `grademateuae-pixel/SwissSig`. Two other repos hold older history —
-  `firozgen2028-gif/SwissSig` (13 commits, preserved here on `legacy/backend-history`) and
-  `grademateuae-pixel/Prototype_1`. Neither is canonical any more.
+- **Repo**: `grademateuae-pixel/cactus` (**private**), and it is the `origin` of this
+  working copy. Work happens here now.
+
+  Three older repos exist and none is canonical: `grademateuae-pixel/SwissSig` — the full
+  history cactus was mirrored from, still present as the `swisssig` remote and identical up
+  to `3b3ed74`; `firozgen2028-gif/SwissSig` (13 commits, preserved here on
+  `legacy/backend-history`); and `grademateuae-pixel/Prototype_1`, which is stale but still
+  public and easy to open by mistake — it shares the same `SwissSig/` + `backend/` layout,
+  so check the commit count and date before believing a push is missing.
 - **Production**: `https://13-53-176-182.sslip.io` — a t3.micro at `13.53.176.182`,
   Docker Compose (Postgres + API + Caddy). Key at `~/Downloads/SwissSigV2.pem`, user
   `ubuntu`.
