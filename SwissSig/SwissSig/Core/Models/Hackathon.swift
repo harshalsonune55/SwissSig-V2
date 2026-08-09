@@ -253,14 +253,10 @@ enum HackathonCategory: Hashable, Identifiable {
         }
     }
 
-    var tint: Color {
-        switch self {
-        case .all: return AppTheme.textSecondary
-        case .online: return AppTheme.signalLive
-        case .inPerson: return Color(hex: 0xF2A03D)
-        case .theme(let name): return Hackathon.themeTint(for: name)
-        }
-    }
+    // Deliberately no `tint`. Every filter used to carry its own colour — blue for Online,
+    // orange for In person, and a hashed colour per theme — so the row read as a row of
+    // competing signals rather than a control. Filters are neutral; selection is the only
+    // state worth colouring, and white-on-black says it louder than any hue.
 
     func matches(_ hackathon: Hackathon) -> Bool {
         switch self {
@@ -283,19 +279,13 @@ struct HackathonSection: Identifiable, Hashable {
 
     var id: String { timeline.rawValue }
 
+    /// Presentation only — the `timeline` cases and the grouping they drive are unchanged.
+    /// Sentence case, and phrased as an editor would head a column rather than as a label.
     var title: String {
         switch timeline {
-        case .closingSoon: return "Closing Soon"
-        case .openNow: return "Open Now"
-        case .upcoming: return "Upcoming"
-        }
-    }
-
-    var tint: Color {
-        switch timeline {
-        case .closingSoon: return AppTheme.signalBad
-        case .openNow: return AppTheme.signalGood
-        case .upcoming: return AppTheme.signalNeutral
+        case .closingSoon: return "Ending soon"
+        case .openNow: return "Open for entries"
+        case .upcoming: return "Coming up"
         }
     }
 }

@@ -19,6 +19,11 @@ struct HackathonCompactRowView: View {
 
     private static let markSize: CGFloat = 56
 
+    /// Where a divider between two of these rows should begin: inset to the text column
+    /// rather than run full width, which is the difference between a grouped list and a
+    /// table.
+    static let dividerInset: CGFloat = AppMetrics.cardPadding + markSize + AppMetrics.m
+
     var body: some View {
         HStack(spacing: AppMetrics.m) {
             mark
@@ -36,21 +41,9 @@ struct HackathonCompactRowView: View {
                 // AI Optimization Challen…" — and the deadline matters more than the money
                 // anyway, so it leads.
                 HStack(spacing: AppMetrics.xs) {
-                    Text(hackathon.rowSubtitle)
-                        .font(AppType.subhead)
-                        .foregroundStyle(subtitleTint)
+                    factsLine
                         .lineLimit(1)
-
-                    if let prize = hackathon.prize {
-                        Text("·")
-                            .font(AppType.subhead)
-                            .foregroundStyle(AppTheme.textTertiary)
-                        Text(prize)
-                            .font(AppType.labelStrong)
-                            .foregroundStyle(Color(hex: 0xFFC85C))
-                            .lineLimit(1)
-                            .layoutPriority(1)
-                    }
+                        .minimumScaleFactor(0.75)
 
                     Spacer(minLength: AppMetrics.s)
 
@@ -62,6 +55,7 @@ struct HackathonCompactRowView: View {
 
             heart
         }
+        .padding(.horizontal, AppMetrics.cardPadding)
         .padding(.vertical, AppMetrics.rowPaddingV)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpenDetails)
@@ -71,14 +65,37 @@ struct HackathonCompactRowView: View {
         .accessibilityAction(named: isLiked ? "Remove like" : "Like", onToggleLike)
     }
 
-    /// A deadline is the one subtitle worth colouring — everything else is context.
+    /// The deadline and the prize as **one** run of text.
     ///
-    /// `textSecondary` rather than `textTertiary`: this is the line that says when a hackathon
-    /// closes, which is the second most useful thing on the row. At tertiary it was the
-    /// dimmest text in the app carrying content the reader actually needs, and tertiary is
-    /// reserved for metadata like the separator beside it.
+    /// They were two `Text`s in the `HStack`, and on a 390pt phone there is genuinely not
+    /// enough room for both plus the two action chips. As siblings the stack hands out width
+    /// first and `minimumScaleFactor` never gets a say, so whichever lost its priority
+    /// argument was cut mid-word — "1 da…", then "$20,5…". Concatenated they are a single run
+    /// that shrinks as a unit and stays whole, and `Text` keeps the per-run colour and weight
+    /// so the deadline can still be red beside a white prize.
+    private var factsLine: Text {
+        var line = Text(hackathon.rowSubtitle)
+            .font(AppType.subhead)
+            .foregroundColor(subtitleTint)
+
+        if let prize = hackathon.prize {
+            line = line
+                + Text(" · ").font(AppType.subhead).foregroundColor(AppTheme.textTertiary)
+                // Not gold. Gold is the feature card's one accent for a real prize; repeating
+                // it down a list of twenty rows spent the signal on ordinary metadata.
+                + Text(prize).font(AppType.labelStrong).foregroundColor(AppTheme.textPrimary)
+        }
+        return line
+    }
+
+    /// Red means *act today*, and nothing else.
+    ///
+    /// It used to colour the whole `closingSoon` section, which is a seven-day window — so
+    /// every row in the longest section on the page was red, and red stopped meaning
+    /// anything. Two days is the point at which a reader can still realistically enter.
     private var subtitleTint: Color {
-        hackathon.timeline == .closingSoon ? AppTheme.signalBad : AppTheme.textSecondary
+        guard let days = hackathon.daysRemaining, days <= 2 else { return AppTheme.textSecondary }
+        return AppTheme.signalBad
     }
 
     private var mark: some View {
@@ -113,7 +130,7 @@ struct HackathonCompactRowView: View {
     /// which are short, and the title keeps the full row.
     @ViewBuilder
     private var actions: some View {
-        HStack(spacing: AppMetrics.xs) {
+        HStack(spacing: 2) {
             if let onFindTeammates {
                 Button(action: onFindTeammates) {
                     HStack(spacing: AppMetrics.xs) {
@@ -125,10 +142,12 @@ struct HackathonCompactRowView: View {
                                 .monospacedDigit()
                         }
                     }
-                    .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : AppTheme.textSecondary)
-                    .padding(.horizontal, AppMetrics.s)
+                    // Neutral, count and all. A blue number on every row competed with the
+                    // poster for attention and implied an urgency a roster size does not have.
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .padding(.horizontal, AppMetrics.xs + 2)
                     .frame(height: 30)
-                    .background(.white.opacity(0.1), in: Capsule())
+                    .background(AppTheme.surfaceControl, in: Capsule())
                     // The chip is 30pt so the row stays compact, but the *target* is 44pt.
                     // At 24 these were, as reported, essentially untappable.
                     .padding(.vertical, (AppMetrics.tapTarget - 30) / 2)
@@ -148,7 +167,7 @@ struct HackathonCompactRowView: View {
                         .font(AppType.glyphSmall)
                         .foregroundStyle(AppTheme.textSecondary)
                         .frame(width: 30, height: 30)
-                        .background(.white.opacity(0.1), in: Circle())
+                        .background(AppTheme.surfaceControl, in: Circle())
                         .padding(.vertical, (AppMetrics.tapTarget - 30) / 2)
                         .contentShape(Rectangle())
                 }

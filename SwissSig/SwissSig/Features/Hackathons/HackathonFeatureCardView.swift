@@ -138,12 +138,22 @@ struct HackathonFeatureCardView: View {
         }
     }
 
+    /// At most **one** accent in the detail panel, and urgency outranks money.
+    ///
+    /// Left to themselves a red-or-blue status and a gold prize both fire on the same card,
+    /// which is two things claiming to be the most important on a panel sitting under an
+    /// already colourful poster. So: closing soon takes red and the prize goes quiet; a card
+    /// with a real prize lets the money be the accent and the status goes quiet; only a card
+    /// with neither gets blue for being open. Upcoming is never coloured.
     private var eyebrowTint: Color {
-        switch hackathon.timeline {
-        case .closingSoon: return AppTheme.signalBad
-        case .openNow: return AppTheme.signalLive
-        case .upcoming: return AppTheme.textSecondary
-        }
+        if hackathon.timeline == .closingSoon { return AppTheme.signalBad }
+        if hackathon.headline?.isPrize == true { return AppTheme.textSecondary }
+        return hackathon.timeline == .openNow ? AppTheme.signalLive : AppTheme.textSecondary
+    }
+
+    /// Gold only when nothing more urgent is already using the panel's one accent.
+    private var showsPrizeAccent: Bool {
+        hackathon.headline?.isPrize == true && hackathon.timeline != .closingSoon
     }
 
     /// Who is running it, and only that.
@@ -234,7 +244,7 @@ struct HackathonFeatureCardView: View {
                 if let headline = hackathon.headline {
                     Text(headline.text)
                         .font(AppType.strong)
-                        .foregroundStyle(headline.isPrize ? Color(hex: 0xFFC85C) : AppTheme.textPrimary)
+                        .foregroundStyle(showsPrizeAccent ? Color(hex: 0xFFC85C) : AppTheme.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.9)
                     Text(hackathon.rowSubtitle)
@@ -274,8 +284,14 @@ struct HackathonFeatureCardView: View {
     ///
     /// Up here they get their own space and read as things belonging to the event, rather
     /// than competing with the title for room in the strip below.
+    /// Teammates and discussion, as **one** control on the artwork.
+    ///
+    /// They were two separate floating pills, which — with the heart opposite — put three
+    /// competing objects on top of the poster. One cluster with a divider between its halves
+    /// reads as a single toolbar belonging to the card, and leaves the heart as the only
+    /// independent control up here. Both halves stay separately tappable.
     private var artworkActions: some View {
-        HStack(spacing: AppMetrics.s) {
+        HStack(spacing: 0) {
             if let onFindTeammates {
                 Button(action: onFindTeammates) {
                     HStack(spacing: AppMetrics.xs) {
@@ -287,12 +303,12 @@ struct HackathonFeatureCardView: View {
                                 .monospacedDigit()
                         }
                     }
-                    .foregroundStyle(readyCount > 0 ? AppTheme.signalLive : .white)
+                    // Neutral. A blue count here was a third accent colour on an already
+                    // colourful poster, for a number that is informational, not urgent.
+                    .foregroundStyle(.white)
                     .padding(.horizontal, AppMetrics.m)
-                    .frame(height: 34)
-                    .background(.black.opacity(0.35), in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 1))
-                    .contentShape(Capsule())
+                    .frame(height: AppMetrics.tapTarget)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(
@@ -302,20 +318,29 @@ struct HackathonFeatureCardView: View {
                 )
             }
 
+            if onFindTeammates != nil && onOpenDiscussion != nil {
+                Rectangle()
+                    .fill(.white.opacity(0.18))
+                    .frame(width: 1, height: 18)
+            }
+
             if let onOpenDiscussion {
                 Button(action: onOpenDiscussion) {
                     Image(systemName: "terminal.fill")
                         .font(AppType.glyphSmall)
                         .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(.black.opacity(0.35), in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 1))
-                        .contentShape(Circle())
+                        .frame(width: AppMetrics.tapTarget, height: AppMetrics.tapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Discussion for \(hackathon.title)")
             }
         }
+        // Substantially opaque rather than a light scrim, so the cluster is legible over a
+        // white poster as well as a dark one, without a blur layer.
+        .background(Color.black.opacity(0.72), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+        .clipShape(Capsule())
         .padding(AppMetrics.m)
     }
 

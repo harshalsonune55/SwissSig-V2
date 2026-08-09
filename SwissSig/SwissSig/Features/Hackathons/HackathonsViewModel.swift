@@ -36,6 +36,8 @@ final class HackathonsViewModel: ObservableObject {
     /// Theme chips shown after the fixed three. Enough to be useful, few enough that the
     /// row still reads as a shortcut rather than a taxonomy.
     private let themeChipCount = 6
+    /// How many listings the feature carousel holds. Small on purpose — see `rebuildSections`.
+    private let featuredCount = 5
 
     /// The chip row above the carousel, and which one is active.
     @Published private(set) var categories: [HackathonCategory] = [.all, .online, .inPerson]
@@ -207,12 +209,29 @@ final class HackathonsViewModel: ObservableObject {
             .map { HackathonCategory.theme($0.key) }
         categories = [.all, .online, .inPerson] + topThemes
 
-        // Every illustrated listing gets a turn in the carousel rather than a fixed top
-        // five. The row is lazy, so a long one costs only the cards actually on screen.
-        let candidates = visible.filter { $0.thumbnailURL != nil }
-        // A filter matching nothing illustrated still gets a carousel rather than a hole
-        // where one should be.
-        featured = candidates.isEmpty ? visible : candidates
+        // A curated few, not the whole catalogue.
+        //
+        // This used to be *every* illustrated listing, which made the hero area effectively
+        // endless — and since the sections below carry everything anyway, the same hackathon
+        // appeared twice within a screen of itself. Five taken off the top of the existing
+        // ranking keeps the carousel feeling chosen; the sections remain the full list.
+        var chosen: [Hackathon] = []
+        var seen = Set<String>()
+        for hackathon in visible where hackathon.thumbnailURL != nil {
+            guard seen.insert(hackathon.id).inserted else { continue }
+            chosen.append(hackathon)
+            if chosen.count == featuredCount { break }
+        }
+        // A filter matching few or no illustrated listings still gets a carousel rather than
+        // a hole where one should be. Topped up in rank order, never with a duplicate.
+        if chosen.count < featuredCount {
+            for hackathon in visible where !seen.contains(hackathon.id) {
+                seen.insert(hackathon.id)
+                chosen.append(hackathon)
+                if chosen.count == featuredCount { break }
+            }
+        }
+        featured = chosen
 
         // The sections now carry everything, the carousel included. Excluding the featured
         // listings was right when there were five of them; with the whole catalogue up

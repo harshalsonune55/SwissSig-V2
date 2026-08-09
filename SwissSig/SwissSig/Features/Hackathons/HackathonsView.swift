@@ -40,11 +40,6 @@ struct HackathonsView: View {
     @State private var findingTeammatesFor: Hackathon?
     /// The hackathon whose discussion room is open, if any.
     @State private var discussingHackathon: Hackathon?
-    @Environment(\.scenePhase) private var scenePhase
-    /// The card the timer last moved to, so a reader's own swipe can be told apart from it.
-    @State private var autoAdvancedTo: String?
-    /// When cycling may resume after the reader took over.
-    @State private var pausedUntil: Date?
     /// Hidden once the page has been scrolled past a threshold, so the reader gets the
     /// screen back. A small threshold rather than any movement at all, or the bar flickers
     /// on the elastic bounce at the top.
@@ -76,11 +71,6 @@ struct HackathonsView: View {
     /// Width available to a card once its page inset is taken off. Also used by the
     /// section columns, so the two line up down the page.
     private var cardWidth: CGFloat { max(pageWidth - cardInset * 2, 0) }
-
-    /// Long enough to read a card, short enough that the carousel is visibly alive.
-    private let cycleInterval: UInt64 = 4
-    /// How long a deliberate swipe holds the timer off.
-    private let cyclePauseAfterTouch: TimeInterval = 15
 
     /// Rows per column in a section. Three is what fits above the fold under a feature
     /// card, and is what the App Store uses.
@@ -140,10 +130,6 @@ struct HackathonsView: View {
         .task(id: ambientKey) {
             await refreshAmbient()
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await cycleFeatured()
-        }
         .task {
             viewModel.configure(
                 apiClient: environment.apiClient,
@@ -175,14 +161,9 @@ struct HackathonsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Your profile")
 
-            // A page label, not a heading. At 22 bold it was the same size as the section
-            // headings below it and within 2pt of the wordmark beside it, so the bar read as
-            // two titles arguing rather than one bar. The feed puts its section switcher in
-            // this slot at about this weight, which is the consistency that matters.
-            Text("Hackathons")
-                .font(AppType.heading)
-                .foregroundStyle(AppTheme.textPrimary)
-
+            // No page title. The bar is global app chrome — avatar on the left, mark on the
+            // right — and the selected tab already says which page this is. A word here only
+            // ever competed with the wordmark opposite it.
             Spacer(minLength: AppMetrics.xs)
 
             HStack(spacing: AppMetrics.s) {
@@ -294,7 +275,7 @@ struct HackathonsView: View {
             HStack(spacing: AppMetrics.xs + 2) {
                 Image(systemName: category.icon)
                     .font(AppType.glyphSmall)
-                    .foregroundStyle(isSelected ? .black : category.tint)
+                    .foregroundStyle(isSelected ? .black : AppTheme.textSecondary)
                 Text(category.title)
                     .font(AppType.button)
                     .foregroundStyle(isSelected ? .black : AppTheme.textPrimary)
@@ -355,7 +336,6 @@ struct HackathonsView: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $featuredID)
         .scrollIndicators(.hidden)
-        .onChange(of: featuredID) { _, id in noteFeaturedChange(id) }
     }
 
     /// A titled run of listings, three to a column, paging sideways.
@@ -368,22 +348,29 @@ struct HackathonsView: View {
                 LazyHStack(spacing: cardGap) {
                     ForEach(Array(columns(of: section).enumerated()), id: \.offset) { _, column in
                         VStack(spacing: 0) {
-                            ForEach(Array(column.enumerated()), id: \.element.id) { position, hackathon in
-                                if position > 0 {
-                                    rowDivider
+                            VStack(spacing: 0) {
+                                ForEach(Array(column.enumerated()), id: \.element.id) { position, hackathon in
+                                    if position > 0 {
+                                        rowDivider
+                                    }
+                                    HackathonCompactRowView(
+                                        hackathon: hackathon,
+                                        isLiked: viewModel.isLiked(hackathon),
+                                        readyCount: viewModel.readyCount(for: hackathon),
+                                        onToggleLike: { viewModel.toggleLike(hackathon) },
+                                        onOpenDetails: { openDetails(hackathon) },
+                                        onFindTeammates: { findingTeammatesFor = hackathon },
+                                        onOpenDiscussion: { discussingHackathon = hackathon }
+                                    )
                                 }
-                                HackathonCompactRowView(
-                                    hackathon: hackathon,
-                                    isLiked: viewModel.isLiked(hackathon),
-                                    readyCount: viewModel.readyCount(for: hackathon),
-                                    onToggleLike: { viewModel.toggleLike(hackathon) },
-                                    onOpenDetails: { openDetails(hackathon) },
-                                    onFindTeammates: { findingTeammatesFor = hackathon },
-                                    onOpenDiscussion: { discussingHackathon = hackathon }
-                                )
                             }
+                            .sectionPanel()
+
                             // Short final columns keep the row heights of a full one
                             // instead of standing tall and dragging the section with them.
+                            //
+                            // Outside the panel: within it, a one-row column would draw a
+                            // three-row-tall panel two thirds empty.
                             if column.count < rowsPerColumn {
                                 Spacer(minLength: 0)
                             }
@@ -406,21 +393,28 @@ struct HackathonsView: View {
     @ViewBuilder
     private func sectionHeader(_ section: HackathonSection) -> some View {
         if section.hackathons.count > rowsPerColumn {
-            NavigationLink(value: section) {
-                HStack(spacing: AppMetrics.xs) {
-                    sectionTitle(section)
-                    // Was 15 bold beside a 22pt title, which made it the loudest chevron in
-                    // the app by some distance. Every other one is this size.
-                    Image(systemName: "chevron.right")
-                        .font(AppType.glyphSmall)
-                        .foregroundStyle(AppTheme.textTertiary)
-                    Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: AppMetrics.s) {
+                sectionTitle(section)
+                Spacer(minLength: AppMetrics.s)
+                // The way through sits on the trailing edge, quietly, the way an editorial
+                // index does it. Beside the title a chevron reads as punctuation on the
+                // heading and invites a tap on the words themselves.
+                NavigationLink(value: section) {
+                    HStack(spacing: AppMetrics.xs) {
+                        Text("See all")
+                            .font(AppType.label)
+                        Image(systemName: "chevron.right")
+                            .font(AppType.glyphSmall)
+                    }
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("See all \(section.title)")
             }
-            .buttonStyle(.plain)
             .padding(.horizontal, AppMetrics.gutter)
         } else {
-            HStack(spacing: AppMetrics.xs) {
+            HStack(spacing: AppMetrics.s) {
                 sectionTitle(section)
                 Spacer(minLength: 0)
             }
@@ -428,22 +422,23 @@ struct HackathonsView: View {
         }
     }
 
-    /// A step below the feature card's title, which is the page's one 22pt heading. At the
-    /// same size the two competed and the page had no obvious starting point.
+    /// A step below the feature card's title, and no longer shouting.
+    ///
+    /// The coloured dot is gone: it tinted the heading by timeline, which put a third signal
+    /// colour on a page that already had a red deadline and a gold prize competing with the
+    /// poster. A section is identified by what it says, not by a bullet.
     private func sectionTitle(_ section: HackathonSection) -> some View {
-        HStack(spacing: AppMetrics.s) {
-            Circle()
-                .fill(section.tint)
-                .frame(width: 6, height: 6)
-            Text(section.title)
-                .font(AppType.sectionTitle)
-                .foregroundStyle(AppTheme.textPrimary)
-        }
+        Text(section.title)
+            .font(AppType.sectionTitle)
+            .foregroundStyle(AppTheme.textPrimary)
     }
 
-    /// The line between two rows.
+    /// The line between two rows of a panel, inset to start under the text.
     private var rowDivider: some View {
-        Divider().overlay(AppTheme.border)
+        Rectangle()
+            .fill(AppTheme.borderSubtle)
+            .frame(height: 1)
+            .padding(.leading, HackathonCompactRowView.dividerInset)
     }
 
     private func columns(of section: HackathonSection) -> [[Hackathon]] {
@@ -514,6 +509,7 @@ struct HackathonsView: View {
                     )
                 }
             }
+            .sectionPanel()
             .padding(.horizontal, AppMetrics.gutter)
             .padding(.top, AppMetrics.l)
             .padding(.bottom, AppMetrics.tabBarClearance)
@@ -523,41 +519,6 @@ struct HackathonsView: View {
         .background(AppTheme.background)
         .navigationTitle(section.title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    // MARK: - Cycling the carousel
-
-    /// Advances the feature carousel on its own, wrapping at the end.
-    ///
-    /// Yields to the reader rather than fighting them: any change of card the timer did not
-    /// make is taken as a deliberate swipe, and cycling pauses for a while afterwards.
-    /// Without that the carousel would drag itself away mid-read, which is the reason
-    /// auto-advancing carousels are usually a mistake.
-    private func cycleFeatured() async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(cycleInterval))
-            if Task.isCancelled { return }
-
-            guard viewModel.featured.count > 1 else { continue }
-            // Held back while a sheet is over the page, or the reader returns to find the
-            // carousel somewhere else entirely.
-            guard findingTeammatesFor == nil, discussingHackathon == nil else { continue }
-
-            if let pausedUntil, Date() < pausedUntil { continue }
-
-            let current = featuredID ?? viewModel.featured.first?.id
-            guard let index = viewModel.featured.firstIndex(where: { $0.id == current }) else { continue }
-            let next = viewModel.featured[(index + 1) % viewModel.featured.count].id
-
-            autoAdvancedTo = next
-            withAnimation(.easeInOut(duration: 0.5)) { featuredID = next }
-        }
-    }
-
-    /// Distinguishes the reader's swipe from the timer's own advance.
-    private func noteFeaturedChange(_ id: String?) {
-        guard let id, id != autoAdvancedTo else { return }
-        pausedUntil = Date().addingTimeInterval(cyclePauseAfterTouch)
     }
 
     // MARK: - Ambient
@@ -637,6 +598,27 @@ struct HackathonsView: View {
             .padding(.top, AppMetrics.xs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private extension View {
+    /// The container a run of compact rows sits in.
+    ///
+    /// Rows used to float directly on the canvas, which left each section bleeding into the
+    /// next and gave the page no structure below the card. This is deliberately the quietest
+    /// container that does the job: an opaque fill one step off black, a hairline, and
+    /// nothing else. No glass, no material, no tint — the poster above is the only thing on
+    /// this page allowed to be interesting.
+    func sectionPanel() -> some View {
+        clipShape(RoundedRectangle(cornerRadius: AppMetrics.cardRadius, style: .continuous))
+            .background(
+                RoundedRectangle(cornerRadius: AppMetrics.cardRadius, style: .continuous)
+                    .fill(AppTheme.surfaceSection)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: AppMetrics.cardRadius, style: .continuous)
+                    .strokeBorder(AppTheme.borderStrong, lineWidth: 1)
+            )
     }
 }
 

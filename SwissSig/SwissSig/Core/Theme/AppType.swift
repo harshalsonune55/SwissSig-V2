@@ -35,8 +35,11 @@ enum AppType {
     /// anchor of the hackathons page and has to win against a 300pt photograph beneath it.
     static let cardTitle = Font.system(size: 22, weight: .bold)
 
-    /// A section heading down a page: "Closing soon", "Open now".
-    static let sectionTitle = Font.system(size: 20, weight: .bold)
+    /// A section heading down a page: "Ending soon", "Open for entries".
+    ///
+    /// Semibold rather than bold. At bold it was a second shout on a page whose loudest
+    /// thing should be the poster; the size alone is enough to rank it.
+    static let sectionTitle = Font.system(size: 20, weight: .semibold)
 
     /// Titles a block rather than a page — a card's section label, an empty state's headline,
     /// a screen label in a top bar.

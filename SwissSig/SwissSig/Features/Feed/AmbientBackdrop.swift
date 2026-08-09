@@ -53,8 +53,8 @@ struct AmbientBackdrop: View {
             // card's colour instead of only the corners glowing.
             LinearGradient(
                 colors: [
-                    palette.primary.opacity(spread == .full ? 0.30 : 0.14),
-                    palette.secondary.opacity(spread == .full ? 0.20 : 0.07),
+                    palette.primary.opacity(spread == .full ? 0.30 : 0.10),
+                    palette.secondary.opacity(spread == .full ? 0.20 : 0.05),
                     AppTheme.background,
                 ],
                 startPoint: .top,
@@ -99,14 +99,14 @@ struct AmbientBackdrop: View {
                     // Moving it to 0.38 puts the light behind the artwork, which is what it
                     // was sampled from, and leaves the chrome on near-black.
                     RadialGradient(
-                        colors: [palette.primary.opacity(0.42), .clear],
+                        colors: [palette.primary.opacity(0.30), .clear],
                         center: UnitPoint(x: 0.5, y: 0.38),
                         startRadius: 0,
                         endRadius: span * 0.5
                     )
 
                     RadialGradient(
-                        colors: [palette.secondary.opacity(0.22), .clear],
+                        colors: [palette.secondary.opacity(0.12), .clear],
                         center: UnitPoint(x: 0.1, y: 0.20),
                         startRadius: 0,
                         endRadius: span * 0.4
